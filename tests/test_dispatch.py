@@ -224,6 +224,8 @@ class RunnerCliTests(Base):
         self.assertTrue(J.BACKGROUND & 0x08000000, "要 CREATE_NO_WINDOW")
         self.assertFalse(J.BACKGROUND & 0x00000008, "不能 DETACHED_PROCESS")
         import inspect
+        self.assertIn("BELOW_NORMAL", inspect.getsource(J.spawn), "派活降一档优先级，别把电话挤卡")
+        import inspect
         from xiaomo.call import outbound
         self.assertIn("BACKGROUND", inspect.getsource(outbound.spawn))
 

@@ -209,12 +209,36 @@ class SessionTests(unittest.TestCase):
 
         async def scenario():
             await self.sess.on_event({"type": "response.audio_transcript.done", "transcript": "好嘞，那我先挂了。"})
+            await self.sess.on_event({"type": "response.function_call_arguments.done", "name": "hang_up", "call_id": "h1"})
             await self.sess.on_event({"type": "response.done"})
             await self.sess.on_event({"type": "input_audio_buffer.speech_started"})
             await self.sess.settle()
         run(scenario())
         self.assertEqual(self.hung, [], "主人开口了就不挂")
         self.assertTrue(self.call.active)
+
+        async def silent():                       # 对照：主人不出声就照常挂
+            await self.sess.on_event({"type": "response.function_call_arguments.done", "name": "hang_up", "call_id": "h2"})
+            await self.sess.on_event({"type": "response.done"})
+            await self.sess.settle()
+        run(silent())
+        self.assertEqual(self.hung, [1])
+
+    def test_failed_hangup_tells_model(self):
+        """真机测试：挂断三次都没成功，模型还说「已经挂断了」。"""
+        self.call.begin("in")
+        self.sess.hang_up = lambda: "挂断失败，通话窗口还在"
+
+        async def scenario():
+            await self.sess.on_event({"type": "response.audio_transcript.done", "transcript": "好嘞，那我先挂了。"})
+            await self.sess.on_event({"type": "response.function_call_arguments.done", "name": "hang_up", "call_id": "h1"})
+            await self.sess.on_event({"type": "response.done"})
+            await self.sess.settle()
+        run(scenario())
+        self.assertTrue(self.call.active, "没挂掉就还算在通话")
+        note = json.dumps(self.sent[-1], ensure_ascii=False)
+        self.assertIn("没成功", note)
+        self.assertIn("不要说已经挂断了", note)
 
     def test_hang_up_tool_records_call(self):
         self.call.begin("in")

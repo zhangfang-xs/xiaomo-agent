@@ -129,6 +129,7 @@ def main():
     if not _single_instance("call_watcher"):
         log("已有通话监视在运行，本进程退出")
         return 0
+    S.raise_priority()
     tr = Tracker(auto_answer=config.get("call", "auto_answer", True) is not False)
     st0, _ = voip.state()
     if st0 in ("ringing", "connected"):

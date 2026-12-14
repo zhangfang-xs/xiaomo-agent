@@ -65,6 +65,19 @@ CLAIMS = [
 ]
 
 
+TICKET_RE = re.compile(r"J\d{8}_\d{6}_[\w-]+")
+
+
+def cites_real_job(content):
+    """回复里提到的交办编号是真有的（以前真交过）：说「已经交给它了」不算编的。
+    真机测试：主人问「怎么没回我」，模型引用了真的旧回执，被当成编的，最后回了句「其实还没交出去」——那才是假话。"""
+    try:
+        from ..dispatch import jobs
+        return any(jobs.load(t) for t in TICKET_RE.findall(content or ""))
+    except Exception:
+        return False
+
+
 def unbacked_claim(content, used_names):
     """回复里说「已经…」了、这一轮却没调过对应工具 -> 说的是哪件事（「交出去」等）；没有返回 None。"""
     for rx, need, what in CLAIMS:
@@ -87,6 +100,8 @@ def chat(messages, rounds=4, log=print):
         if not calls:
             fake = bool(FAKE_CALL_RE.search(content))
             claim = unbacked_claim(content, {n for n, _ in used})
+            if claim == "交出去" and cites_real_job(content):
+                claim = None
             if (fake or claim) and not nudged:
                 nudged = True
                 log("模型说办了却没真调工具，让它重来：", content[:80])
@@ -126,8 +141,10 @@ LABEL_RE = re.compile(r"^(?:\s*【(?:语音条|语音转写|电话|系统记录|
 
 
 def clean_reply(text):
-    """去掉模型照抄的开头标签（「【语音条】」这类是给它看的记号，不是要说的话）。"""
-    return LABEL_RE.sub("", text or "").strip()
+    """去掉模型照抄的开头标签（「【语音条】」这类是给它看的记号，不是要说的话）和交办编号（主人说不用报）。"""
+    t = LABEL_RE.sub("", text or "").strip()
+    t = re.sub(r"[，,（(]?\s*编号\s*J\d{8}_\d{6}_[\w-]+\s*[）)]?", "", t)
+    return t.strip()
 
 
 def reply_to(text, log=print):

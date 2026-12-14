@@ -195,6 +195,8 @@ class Session:
         if str(res).startswith("已挂断"):
             self.call.finish("已挂断")
             await self.send({"type": "input_audio_buffer.clear"})   # 挂断前后残留的声音不当成新的一句（真机测试见过）
+        else:                                     # 没挂掉：告诉模型，免得它说「已经挂断了」（真机测试见过）
+            await self.send(say("刚才挂断没成功（%s），电话还通着。不要说已经挂断了；简短说一句「没挂掉，请你那边挂一下」。" % res)[0])
 
     async def settle(self):
         """等正在进行的挂断做完（测试、退出时用）。"""
@@ -356,6 +358,7 @@ def main():
         log("已有实时语音会话在运行，本进程退出（避免两个同时出声）")
         return 0
     log("启动，等电话")
+    S.raise_priority()
     try:
         asyncio.run(run_forever())
     except KeyboardInterrupt:

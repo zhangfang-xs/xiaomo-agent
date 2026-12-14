@@ -73,6 +73,15 @@ def set_status(st, **extra):
     put_flag("call_status.json", dict(extra, state=st, t=time.time()))
 
 
+def raise_priority():
+    """电话两个程序提高优先级：CPU 忙（比如后台在派活）时声音也别卡（真机测试：CPU 100% 时主人说声音卡）。"""
+    try:
+        import psutil
+        psutil.Process().nice(psutil.ABOVE_NORMAL_PRIORITY_CLASS if os.name == "nt" else -5)
+    except Exception:
+        pass
+
+
 def call_window(max_age=10):
     """通话监视最近 max_age 秒里看到通话窗口（响铃、接通……）就返回那个状态，没有返回 None。
     in_call.flag 要接通才写；响铃那几秒文字监视、枢纽也不能去抢微信（真机测试：响铃时文字监视去开会话）。"""

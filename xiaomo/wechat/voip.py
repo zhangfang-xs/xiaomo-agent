@@ -167,22 +167,39 @@ def hang_up():
     st, wins = state()
     if st != "connected" or not wins:
         return "已挂断（通话窗口已经不在）" if st is None else "没找到已接通的通话窗口"
-    clicked = False
-    try:
-        for w in wins:
-            ctl = ui.auto.ControlFromHandle(w["hwnd"])
-            for name in N.CALL_HANGUP_NAMES:
-                b = ctl.ButtonControl(searchDepth=8, Name=name)
-                if b.Exists(0, 0):
-                    b.Click()
-                    clicked = True
+    # 先用 UIA 的 Invoke（不动鼠标、窗口被挡住也行），不行再把通话窗拉到最前面点。
+    # 真机测试：Claude 桌面版之类的窗口抢了前台，直接点鼠标点到了别的窗口上，连着三次没挂掉。
+    for attempt in ("invoke", "click", "click"):
+        found = False
+        try:
+            for w in wins:
+                ctl = ui.auto.ControlFromHandle(w["hwnd"])
+                for name in N.CALL_HANGUP_NAMES:
+                    b = ctl.ButtonControl(searchDepth=8, Name=name)
+                    if not b.Exists(0, 0):
+                        continue
+                    found = True
+                    if attempt == "invoke":
+                        try:
+                            b.GetInvokePattern().Invoke()
+                        except Exception:
+                            pass
+                    else:
+                        try:
+                            ui.focus(w["hwnd"])
+                        except Exception:
+                            pass
+                        b.Click()
                     break
-            if clicked:
-                break
-    except Exception as e:
-        return "点挂断失败：%s" % type(e).__name__
-    time.sleep(1.0)
-    st2, _ = state()
-    if st2 != "connected":
-        return "已挂断"
+                if found:
+                    break
+        except Exception as e:
+            return "点挂断失败：%s" % type(e).__name__
+        if not found:
+            return "挂断失败：通话窗口里没找到挂断按钮"
+        time.sleep(1.0)
+        st2, wins2 = state()
+        if st2 != "connected":
+            return "已挂断"
+        wins = wins2 or wins
     return "挂断失败，通话窗口还在"

@@ -144,6 +144,8 @@ def submit(to, task, prompt="", callback=False, via=""):
 # 后台进程：没有窗口（CREATE_NO_WINDOW）＋自己一个进程组。不能加 DETACHED_PROCESS：它会让 NO_WINDOW 失效，
 # venv 的 python.exe 只是个启动器，真正的 Python 没有控制台可继承，就会自己弹出一个空的终端窗口（真机测试时出现过）
 BACKGROUND = 0x08000000 | 0x00000200
+# 派活的进程再降一档优先级（它起的 claude.exe 之类会跟着降）：在 CPU 弱的电脑上，后台办事别把电话的声音挤卡（真机测试）
+BELOW_NORMAL = 0x00004000
 
 
 def spawn(agent_name):
@@ -155,7 +157,7 @@ def spawn(agent_name):
     with open(config.state_path("dispatch.log"), "a", encoding="utf-8") as lf:
         subprocess.Popen([sys.executable, "-m", "xiaomo.dispatch.runner", "--drain", agent_name], cwd=root,
                          stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ),
-                         creationflags=BACKGROUND if os.name == "nt" else 0)
+                         creationflags=(BACKGROUND | BELOW_NORMAL) if os.name == "nt" else 0)
 
 
 DESC = {"queued": "在排队，轮到就办", "running": "正在办", "waiting": "已交过去，等它回结果"}

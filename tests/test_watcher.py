@@ -124,6 +124,18 @@ class AgentTests(Base):
         self.assertEqual(agent.reply_to("Claude 在忙什么"), "它手上没事，交代的都办完了。")
         self.assertEqual(len(model.bodies), 3)
 
+    def test_citing_a_real_old_job_is_not_fake(self):
+        """真机测试：主人问「怎么没回我」，模型引用了真的旧回执，被当成编的，最后回「其实还没交出去」。"""
+        from xiaomo.dispatch import jobs
+        jobs.save({"id": "J20261215_001237_claude", "agent": "Claude", "task": "查", "status": "done", "created": 0})
+        agent.post = FakeModel("【这是当时交办成功后工具给的回执；以后要交办必须重新调用工具，不能照抄这句或编号】"
+                               "已交给 Claude，编号 J20261215_001237_claude。")
+        out = agent.reply_to("怎么没回我")
+        self.assertEqual(out, "已交给 Claude。")
+        self.assertNotIn("J2026", out, "不报编号")
+        agent.post = FakeModel("已交给Claude，编号J20991231_000000_claude。", "已交给Claude，编号J20991231_000000_claude。")
+        self.assertIn("还没交出去", agent.reply_to("交了吗"), "编出来的编号照样拦")
+
     def test_unbacked_claim_patterns(self):
         self.assertEqual(agent.unbacked_claim("已交给Claude，编号J20261214_203328_claude", set()), "交出去")
         self.assertIsNone(agent.unbacked_claim("已交给Claude", {"dispatch_task"}))
