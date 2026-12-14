@@ -152,6 +152,7 @@ class Session:
         self.run_tool = run_tool or tools.call
         self.sleep, self.hang_delay = sleep, hang_delay
         self.hang = False
+        self.hang_task, self.hanging_now = None, False
         self.pending = 0
         self.ready = False
         self.greet_wanted = False
@@ -179,6 +180,31 @@ class Session:
         else:
             self.greet_wanted = True             # 会话还没配好：配好就问候
 
+    async def _do_hang(self):
+        """告别语播完、再等一下才挂。等的这几秒里主人一开口就取消（见 speech_started）。
+        以前直接在事件处理里等，等的时候收不到主人「等一下」，真机测试里照样挂了。"""
+        await self.wait_play_done()
+        await self.sleep(self.hang_delay)
+        await self.wait_play_done()
+        self.hanging_now = True                   # 真开始挂了就不再取消
+        try:
+            res = await asyncio.get_running_loop().run_in_executor(None, self.hang_up)
+        finally:
+            self.hanging_now = False
+        log("挂断：", res)
+        if str(res).startswith("已挂断"):
+            self.call.finish("已挂断")
+            await self.send({"type": "input_audio_buffer.clear"})   # 挂断前后残留的声音不当成新的一句（真机测试见过）
+
+    async def settle(self):
+        """等正在进行的挂断做完（测试、退出时用）。"""
+        t = self.hang_task
+        if t is not None:
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+
     async def wait_play_done(self, tries=150):
         await self.sleep(0.3)
         for _ in range(tries):
@@ -201,6 +227,10 @@ class Session:
         elif t == "input_audio_buffer.speech_started":
             if self.call.active:
                 self.player.interrupt()           # 对方开口：停掉正在播的
+                if self.hang_task is not None and not self.hang_task.done() and not self.hanging_now:
+                    self.hang_task.cancel()       # 说了再见又开口（「等一下，先别挂」）：先不挂
+                    self.hang_task = None
+                    log("主人又开口了，先不挂")
         elif t == "conversation.item.input_audio_transcription.completed":
             tr = e.get("transcript") or ""
             log("听到：", tr)
@@ -231,14 +261,8 @@ class Session:
             if self.hang and self.call.active:
                 self.hang = False
                 self.pending = 0
-                await self.wait_play_done()
-                await self.sleep(self.hang_delay)
-                await self.wait_play_done()
-                res = await asyncio.get_running_loop().run_in_executor(None, self.hang_up)
-                log("挂断：", res)
-                if str(res).startswith("已挂断"):
-                    self.call.finish("已挂断")
-                    await self.send({"type": "input_audio_buffer.clear"})   # 挂断前后残留的声音不当成新的一句（真机测试见过）
+                if self.hang_task is None or self.hang_task.done():
+                    self.hang_task = asyncio.ensure_future(self._do_hang())
                 return
             self.hang = False
             if self.pending:

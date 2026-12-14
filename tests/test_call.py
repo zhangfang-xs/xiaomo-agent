@@ -203,13 +203,29 @@ class SessionTests(unittest.TestCase):
         run(self.sess.on_event({"type": "response.done"}))
         self.assertEqual(self.sent[-1]["type"], "response.create", "工具结果回传后请模型接着说")
 
+    def test_owner_speaks_after_goodbye_cancels_hangup(self):
+        """真机测试：助理说了「那我先挂了」，主人马上说「等一下，先别挂」，还是挂了。"""
+        self.call.begin("in")
+
+        async def scenario():
+            await self.sess.on_event({"type": "response.audio_transcript.done", "transcript": "好嘞，那我先挂了。"})
+            await self.sess.on_event({"type": "response.done"})
+            await self.sess.on_event({"type": "input_audio_buffer.speech_started"})
+            await self.sess.settle()
+        run(scenario())
+        self.assertEqual(self.hung, [], "主人开口了就不挂")
+        self.assertTrue(self.call.active)
+
     def test_hang_up_tool_records_call(self):
         self.call.begin("in")
         run(self.sess.on_event({"type": "conversation.item.input_audio_transcription.completed", "transcript": "几点了"}))
         run(self.sess.on_event({"type": "response.audio_transcript.done", "transcript": "十点。"}))
         run(self.sess.on_event({"type": "response.function_call_arguments.done", "name": "hang_up", "call_id": "c2"}))
         self.assertEqual(self.tools, [], "挂断不走普通工具")
-        run(self.sess.on_event({"type": "response.done"}))
+        async def done_then_settle():
+            await self.sess.on_event({"type": "response.done"})
+            await self.sess.settle()
+        run(done_then_settle())
         self.assertEqual(self.hung, [1])
         self.assertFalse(self.call.active)
         self.assertEqual(self.sent[-1]["type"], "input_audio_buffer.clear", "挂断后清掉残留的声音")

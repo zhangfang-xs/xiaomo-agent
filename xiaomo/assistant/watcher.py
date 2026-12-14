@@ -358,6 +358,8 @@ def main():
             if tit != ui.target() or not items:
                 if time.time() - last_open_fail < 60:
                     continue
+                if busy_reason():                     # 抢前台之前再看一眼：电话可能这几秒刚响（真机测试：响铃时去开会话）
+                    continue
                 h, w, items, tit = read_items(open_if_needed=True)
                 if tit != ui.target() or not items:
                     last_open_fail = time.time()
@@ -365,7 +367,7 @@ def main():
                     continue
                 last_open_fail = 0.0
             from ..wechat import reader as _reader
-            if _reader.jump_to_new(h, w, log=log):           # 新消息在屏幕下面：先滚到底再读
+            if not busy_reason() and _reader.jump_to_new(h, w, log=log):   # 新消息在屏幕下面：先滚到底再读
                 h, w, items, tit = read_items(open_if_needed=False)
                 if tit != ui.target() or not items:
                     continue
