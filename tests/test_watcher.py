@@ -104,6 +104,15 @@ class AgentTests(Base):
         self.assertEqual(agent.reply_to("帮我记一下明天买牛奶"), "已记住：明天买牛奶。")
         self.assertEqual(len(model.bodies), 2, "真调过工具就不再追问")
 
+    def test_fake_agent_result_blocked(self):
+        """真机测试抓到：派出去 12 秒，模型自己回「【Claude 办完了】SVG 已转成 PNG……」。"""
+        agent.post = FakeModel("【Claude 办完了】转成PNG 老板，已转好。", "【Claude 办完了】已转好。")
+        out = agent.reply_to("好了没")
+        self.assertNotIn("办完了】", out)
+        self.assertEqual(out, "交出去的事还在办，办完它会直接把结果发给你。")
+        self.assertEqual(agent.unbacked_claim("【Claude 办完了】x", {"dispatch_task"}), "办完（那是智能体办完后才会发来的）",
+                         "就算这一轮真派过活，也不能自己写结果")
+
     def test_unbacked_claim_patterns(self):
         self.assertEqual(agent.unbacked_claim("已交给Claude，编号J20261214_203328_claude", set()), "交出去")
         self.assertIsNone(agent.unbacked_claim("已交给Claude", {"dispatch_task"}))
@@ -205,6 +214,14 @@ class WatcherTests(Base):
         last = model.bodies[0]["messages"][-1]["content"]
         self.assertIn("在吗", last)
         self.assertNotIn("不该被当成主人说的", last)
+
+    def test_own_image_not_taken_as_owners(self):
+        """真机测试：派活发回的电路图 PNG 被记成「主人发来图片」。"""
+        memory.record_outbound("", kind="file", sender="Claude", files=["电路图.png"])
+        st = self.first_seen()
+        watcher.process(st, self.history + [("mmui::ChatImageItemView", "图片")])
+        turns = memory.load()["turns"]
+        self.assertFalse(any("发来图片" in (t.get("text") or "") for t in turns), turns)
 
     def test_voice_bubble_name_recorded(self):
         memory.record_outbound("好的", kind="voice", sender="assistant", bubble='语音2"秒')

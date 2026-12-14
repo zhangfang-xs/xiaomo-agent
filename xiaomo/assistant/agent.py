@@ -24,6 +24,7 @@ def prompt():
         "对话里标「这条不是你说的」的，是别的程序用这台微信发给%s的，%s在聊天页上已经看到了：不要转述、复述或念给%s听，"
         "要提就一句话带过（例如「结果已经发给你了」）；"
         "%s问「这个」「刚才那个」「上面的文件」时，就在这些消息里找，照原文回答，找不到就说没找到，别猜。"
+        "交出去的事，只有智能体办完后发来的「【某某 办完了】」那条才是结果；你自己绝不写这种话，也不替它说办得怎样。"
         "说话简洁，不列条目。" % (me, owner, owner, owner, owner, owner, owner, owner, owner, owner)
     )
 
@@ -55,6 +56,9 @@ CLAIMS = [
     (re.compile(r"已(?:经|經)?(?:帮你|幫你)?(?:记住|记下|记好|記住|記下|記好)"), ("remember",), "记下"),
     (re.compile(r"已(?:经|經)?(?:帮你|幫你)?(?:忘掉|忘了那条|删掉那条|刪掉那條)"), ("forget",), "忘掉"),
     (re.compile(r"已(?:经|經)?(?:开始|開始)?(?:拨号|撥號|拨打|撥打|给你打|給你打)"), ("call_owner",), "打电话"),
+    # 「【某某 办完了】」只能是派活程序办完后发来的；模型自己写就是替智能体编结果
+    # （真机测试抓到：派出去 12 秒就回「【Claude 办完了】SVG 已转成 PNG……」）
+    (re.compile(r"【[^】]{1,40}(?:办完了|辦完了|没办成|沒辦成)】"), (), "办完（那是智能体办完后才会发来的）"),
 ]
 
 
@@ -90,6 +94,8 @@ def chat(messages, rounds=4, log=print):
                           % (config.owner_name(), hint)}]
                 continue
             if fake or claim:
+                if claim and claim.startswith("办完"):
+                    return "交出去的事还在办，办完它会直接把结果发给你。", used
                 return "刚才那件我其实还没%s（没调到工具），请再说一次。" % (claim or "办成"), used
             return content, used
         msgs.append({"role": "assistant", "content": content, "tool_calls": calls})

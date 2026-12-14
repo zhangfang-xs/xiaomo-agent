@@ -244,6 +244,10 @@ def process(st, items, h=None, w=None, bottom=None):
                 have.add(s)
         st["sigs"] = cur[-400:]
         return st
+    incoming = _drop_own_images(incoming)
+    if not incoming:
+        st["visible"] = [[c, n] for c, n in items]
+        return st
     texts = [ev[1] for ev in incoming if ev[0] == "text"]
     voices = [(ev[1], ev[2], ev[3] if len(ev) > 3 else "") for ev in incoming if ev[0] == "voice"]
     media = [ev[3] for ev in incoming if ev[0] == "media"]
@@ -256,6 +260,27 @@ def process(st, items, h=None, w=None, bottom=None):
         if h and iconic:
             from ..wechat import reader
             reader.restore_window(h, True)
+
+
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")
+
+
+def _drop_own_images(incoming, secs=180):
+    """图片气泡在列表里只叫「图片」，按文件名认不出是不是自己刚发的。最近 secs 秒里助理（含派活结果）
+    发过几张图，就把最新的几个图片来信去掉（真机测试抓到：派活发回的电路图被记成「主人发来图片」）。"""
+    sent = 0
+    for r in memory.outbound_records(hours=1):
+        if r.get("kind") == "file" and time.time() - float(r.get("ts") or 0) <= secs:
+            sent += sum(1 for f in (r.get("files") or []) if str(f).lower().endswith(IMAGE_EXT))
+    if not sent:
+        return incoming
+    out = list(incoming)
+    for i in range(len(out) - 1, -1, -1):
+        ev = out[i]
+        if sent and ev[0] == "media" and (ev[3] or {}).get("kind") == "image":
+            out.pop(i)
+            sent -= 1
+    return out
 
 
 def _is_iconic(h):
