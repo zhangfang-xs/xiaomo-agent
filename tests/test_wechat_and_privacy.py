@@ -29,6 +29,36 @@ class WechatPureTests(unittest.TestCase):
         self.assertTrue(self.ui.same_text("第一行\n第二行", "第一行\r\n第二行"))
         self.assertFalse(self.ui.same_text("别的", "要发的"))
 
+    def test_put_back_minimizes_unless_owner_was_using(self):
+        """真机测试：回复完、发完结果、电话挂了以后，微信一直开在桌面上。主人没在用的要缩回去。"""
+        ui, calls = self.ui, []
+
+        class FakeU:
+            def __init__(self, fg, iconic):
+                self.fg, self.iconic = fg, iconic
+
+            def GetForegroundWindow(self):
+                return self.fg
+
+            def IsIconic(self, h):
+                return self.iconic
+
+            def ShowWindow(self, h, cmd):
+                calls.append(("show", h, cmd))
+
+        saved_u, saved_untop = ui.u, ui.untop
+        ui.untop = lambda h: calls.append(("untop", h))
+        try:
+            for fg, iconic, want_min in ((5, False, False), (9, False, True), (5, True, True)):
+                calls.clear()
+                ui.u = FakeU(fg, iconic)
+                snap = ui.window_snapshot(5)
+                ui.put_back(snap, 5)
+                self.assertEqual(("show", 5, 6) in calls, want_min, (fg, iconic))
+                self.assertIn(("untop", 5), calls)
+        finally:
+            ui.u, ui.untop = saved_u, saved_untop
+
     def test_failed_send_marker(self):
         self.assertTrue(self.ui.is_failed_send("发送失败 候选等你确认"))
         self.assertTrue(self.ui.is_failed_send("發送失敗 老板"))

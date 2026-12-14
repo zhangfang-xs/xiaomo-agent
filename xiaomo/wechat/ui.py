@@ -171,6 +171,34 @@ def untop(h):
     u.SetWindowPos(h, wintypes.HWND(-2), 0, 0, 0, 0, 0x13)
 
 
+def window_snapshot(h=None):
+    """动微信之前记一下：主人是不是正在用它（微信在最前面、没最小化）。拿不到返回 None。"""
+    try:
+        h = h or find_wx()
+        return {"h": h, "using": bool(u.GetForegroundWindow() == h and not u.IsIconic(h))}
+    except BaseException:
+        return None
+
+
+def put_back(snap, h=None):
+    """动完以后放回去：主人没在用的（原来最小化或在别的窗口后面）缩回去；在用的只取消置顶。
+    真机测试：回复完、发完派活结果、电话挂了以后，微信一直开在桌面上。"""
+    if not snap:
+        return
+    h = h or snap.get("h")
+    if not h:
+        return
+    try:
+        untop(h)
+    except Exception:
+        pass
+    if not snap.get("using"):
+        try:
+            u.ShowWindow(h, 6)                      # SW_MINIMIZE
+        except Exception:
+            pass
+
+
 def click_ctrl(ctrl, owner, fg_ok=None):
     """先悬停再单击；点之前确认落点属于 owner 窗口、前台是 fg_ok（默认 owner）。
     弹出菜单不是前台窗口，点菜单时 fg_ok 传微信主窗口。"""

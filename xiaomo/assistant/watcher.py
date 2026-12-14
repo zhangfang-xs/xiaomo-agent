@@ -256,13 +256,15 @@ def process(st, items, h=None, w=None, bottom=None):
     media = [ev[3] for ev in incoming if ev[0] == "media"]
     st = remember_visible(st, items, [(c, n) for c, n, _ in voices])    # 先记成已处理：失败也不在下一轮重复
     save_seen(st)
-    iconic = _is_iconic(h)          # 听语音（右键、播放）、回复都会把窗口调出来：结束时按这里记的放回去
+    snap = None
+    if h:                           # 听语音（右键、播放）、回复都会把窗口调出来：开始前记下主人在不在用，结束时放回去
+        from ..wechat import ui as _ui
+        snap = _ui.window_snapshot(h)
     try:
         return _handle_incoming(st, texts, voices, media, h, w)
     finally:
-        if h and iconic:
-            from ..wechat import reader
-            reader.restore_window(h, True)
+        if snap:
+            _ui.put_back(snap, h)
 
 
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")
@@ -284,14 +286,6 @@ def _drop_own_images(incoming, secs=180):
             out.pop(i)
             sent -= 1
     return out
-
-
-def _is_iconic(h):
-    try:
-        from ..wechat import ui
-        return bool(h) and bool(ui.u.IsIconic(h))
-    except Exception:
-        return False
 
 
 def _handle_incoming(st, texts, voices, media, h, w):

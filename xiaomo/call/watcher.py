@@ -141,13 +141,15 @@ def main():
     meta = {}                                     # 接通、结束的时间一直带在状态里
     S.set_status(st0)
     log("启动")
-    last, last_beat = object(), 0.0
+    last, last_beat, snap = object(), 0.0, None
     try:
         while True:
             time.sleep(POLL)
             now = time.time()
             if now - last_beat > 5:
                 S.beat("call_watcher")
+                if isinstance(last, str) and last:
+                    S.set_status(last, connected=tr.in_call, **meta)   # 响铃久了也要让文字监视、枢纽知道还在忙
                 last_beat = now
             try:
                 st, wins = voip.state()
@@ -156,6 +158,9 @@ def main():
                 continue
             if st != last:
                 log("状态", st, [w.get("title") or w.get("class") for w in wins])
+                if st and not snap:
+                    from ..wechat import ui as _ui
+                    snap = _ui.window_snapshot()       # 电话来之前主人在不在用微信：挂了以后照这个放回去
                 S.set_status(st, connected=tr.in_call, **meta)
                 last = st
             for act in tr.step(st, now):
@@ -179,6 +184,10 @@ def main():
                         switch_audio("normal")
                         S.set_in_call(False)
                         tr.audio_restored()
+                        if snap:
+                            from ..wechat import ui as _ui
+                            _ui.put_back(snap)
+                            snap = None
     except KeyboardInterrupt:
         pass
     finally:
