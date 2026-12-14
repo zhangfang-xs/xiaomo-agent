@@ -21,6 +21,20 @@ config.load(force=True)
 
 
 def clean_state():
+    """每个测试前清空 state。上一个测试起的后台摘要线程可能还开着会话文件：先等它结束；
+    Windows 上文件被占着时删不掉，重试，真删不掉就报错——不能让下一个测试接着用上一个的记录（CI 上出过）。"""
     import shutil
-    shutil.rmtree(config.state_dir(), ignore_errors=True)
-    os.makedirs(config.state_dir(), exist_ok=True)
+    import time
+    from xiaomo import memory
+    t = getattr(memory, "_compact_thread", None)
+    if t is not None and t.is_alive():
+        t.join(timeout=10)
+    d = config.state_dir()
+    for _ in range(50):
+        shutil.rmtree(d, ignore_errors=True)
+        if not os.path.exists(d):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("清不掉上一个测试留下的 state：" + d)
+    os.makedirs(d, exist_ok=True)

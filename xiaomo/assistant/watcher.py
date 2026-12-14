@@ -10,7 +10,7 @@
 - 主人发图片、文件等：只记进会话（带文件名），不回复，等他再说要做什么。
 - 语音条：先用微信的「转文字」，不行就放一遍录下来识别，都不行照实说没听清（不瞎猜）。
   主人发语音来就用语音条回（config.toml 的 voice.reply：auto／text／voice）；语音条发不出去改发文字并说明原因。
-- 某一轮出错只丢这一轮，不退出；10 分钟里连错 30 次才退出（想自动重启，就用计划任务之类定时跑 scripts\start.ps1）。
+- 某一轮出错只丢这一轮，不退出；10 分钟里连错 30 次才退出（想自动重启，就用计划任务之类定时跑 scripts/start.ps1）。
 状态：<state>/text_seen.json（已见签名、可见列表、已处理语音）、日志 <state>/text_events.log。
 """
 from __future__ import annotations
