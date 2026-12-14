@@ -72,7 +72,7 @@ python -m xiaomo.hub.client dispatch --to Claude --task "turn the invoices in Do
 
 The system default audio devices are switched to Voicemeeter only while a voice note is being sent or played, or a call is active, and are always switched back. If a program is killed mid-way, run `scripts\audio_mode.ps1 -Mode normal -StateFile state\audio_before.json`.
 
-Only the owner's voice calls are auto-answered (not video calls, not other people); `call.auto_answer = false` turns this off.
+Only the owner's voice calls are auto-answered (not video calls, not other people); `call.auto_answer = false` turns this off. After saying goodbye the assistant waits for its last words to finish before hanging up, and cancels the hang-up if you start talking again ("wait…"). Hang-up does not need the mouse; if it still fails, the assistant says so instead of claiming it hung up. While a call is ringing or active, nothing else touches WeChat. The call programs run at higher priority and dispatched agents at lower priority, so background work is less likely to make the call audio stutter.
 
 ## Dispatching tasks
 
@@ -80,7 +80,13 @@ Register agents first (the registry starts empty):
 - **Local CLI**: `--preset claude-code` (edits only its own work folder, read-only elsewhere), `--preset codex` (sandboxed, can write its work folder), `--preset codex-full` (**full access, no sandbox** — only if you understand the consequences), or `--command '["mytool", "{workdir}"]'`.
 - **HTTP**: `--type http --endpoint ...`. The endpoint receives `{"id","task","prompt","from","reply_url","reply_token"}` and either answers `{"ok": true, "result": "..."}` right away, or returns 202 and later POSTs the result to `reply_url` with the per-task `reply_token`.
 
-The assistant only says a task was handed over when it really was; the same task is not sent twice while pending, and at most 6 tasks go out in 10 minutes. Results come back in WeChat (full text in `state\work\<id>\结果.md`), with an optional call-back.
+Registered agents and their aliases are listed in the model's prompt; the `claude-code` preset also answers to common speech-to-text slips such as "cloud". The assistant only says a task was handed over when it really was (and does not read out job numbers); if the model claims "handed over", "remembered" or writes an agent's result itself without the matching tool call, the reply is rejected and retried, and otherwise it admits nothing was done. The same task is not sent twice while pending, and at most 6 tasks go out in 10 minutes. Results come back in WeChat (full text in `state\work\<id>\结果.md`), with an optional call-back. Files an agent puts in the job's `要发的文件` folder are sent as WeChat files afterwards (up to 5, 20 MB each); SVG images are first rendered to PNG with the built-in Edge browser, because WeChat on phones cannot open SVG.
+
+## The WeChat window
+
+- **Use the assistant account only for Xiaomo**: WeChat's UI does not tell programs who sent a message, so anything sent from that account elsewhere is read as coming from you. Other programs should send through the hub.
+- **Minimized after use**: after replying, sending results or a call, the assistant's WeChat is minimized again. Set `[wechat] minimize_after` to `auto` (leave it if you were using it) or `never`.
+- **No replies to history**: on start-up only new messages are handled; if the chat is scrolled up, the "N new messages" bar is clicked first.
 
 ## Docs (Chinese)
 
