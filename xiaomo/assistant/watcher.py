@@ -246,6 +246,24 @@ def process(st, items, h=None, w=None, bottom=None):
     media = [ev[3] for ev in incoming if ev[0] == "media"]
     st = remember_visible(st, items, [(c, n) for c, n, _ in voices])    # 先记成已处理：失败也不在下一轮重复
     save_seen(st)
+    iconic = _is_iconic(h)          # 听语音（右键、播放）、回复都会把窗口调出来：结束时按这里记的放回去
+    try:
+        return _handle_incoming(st, texts, voices, media, h, w)
+    finally:
+        if h and iconic:
+            from ..wechat import reader
+            reader.restore_window(h, True)
+
+
+def _is_iconic(h):
+    try:
+        from ..wechat import ui
+        return bool(h) and bool(ui.u.IsIconic(h))
+    except Exception:
+        return False
+
+
+def _handle_incoming(st, texts, voices, media, h, w):
     if media:
         line = I.media_turn_text(media)
         log("收到主人媒体，只记下不回：", line[:120])

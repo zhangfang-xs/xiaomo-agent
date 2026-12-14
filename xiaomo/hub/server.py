@@ -134,10 +134,14 @@ def _open_owner_chat():
 
 def _with_owner_chat(job):
     """打开主人会话 → 做 job(h, w, ui) → 收尾（取消置顶、清忙标记）。"""
-    from ..wechat import ui
+    from ..wechat import ui, reader
     ui.set_busy(True, "通讯枢纽发送中")
-    h = None
+    h, iconic = None, False
     try:
+        try:
+            iconic = bool(ui.u.IsIconic(ui.find_wx()))     # 原来最小化的，发完放回去
+        except BaseException:
+            iconic = False
         h, w, ui = _open_owner_chat()
         return job(h, w, ui)
     except SystemExit as e:
@@ -148,7 +152,7 @@ def _with_owner_chat(job):
     finally:
         try:
             if h:
-                ui.untop(h)
+                reader.restore_window(h, iconic)
         except Exception:
             pass
         ui.set_busy(False)

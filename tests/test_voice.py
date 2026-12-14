@@ -145,7 +145,7 @@ class NotesTests(unittest.TestCase):
         old, new = C(V, '语音3"秒以前那条'), C(V, '语音3"秒帮我记一下，明天买牛奶。')
         w = W([old, C("mmui::ChatTextItemView", "好"), C(V, '语音5"秒别的'), new])
         from xiaomo.wechat import items as I
-        fp = I.voice_fingerprint([(V, '语音5"秒'), (V, '语音3"秒未播放')], 1)     # 读到时它前面是那条 5 秒的
+        fp = I.voice_fingerprint([("mmui::ChatTextItemView", "好"), (V, '语音5"秒'), (V, '语音3"秒未播放')], 2)    # 读到时它前面是「好」和那条 5 秒的
         self.assertIs(notes.find_item(w, V, '语音3"秒未播放', fp), new, "名字变了，按指纹找到")
         self.assertIsNone(notes.find_item(w, V, '语音3"秒未播放'), "两条 3 秒的又没指纹：不猜")
         self.assertIs(notes.find_item(w, V, '语音3"秒以前那条'), old, "名字完全一样的优先")

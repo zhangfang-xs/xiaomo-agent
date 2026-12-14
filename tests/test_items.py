@@ -97,5 +97,18 @@ class VoiceTranscribedTests(unittest.TestCase):
         self.assertEqual(out, [], "点了转文字以后同一条语音不能再回一次")
 
 
+class VoiceFingerprintTests(unittest.TestCase):
+    def test_same_pattern_later_is_new(self):
+        """真机测试抓到：「助理 6 秒语音问 → 主人 5 秒语音答」隔一刻钟又来一次，第二次被当成已处理。"""
+        V = "mmui::ChatVoiceItemView"
+        first = [(V, '语音10"秒'), (V, '语音6"秒'), (V, '语音5"秒')]
+        later = [(V, '语音10"秒'), (V, '语音6"秒'), (V, '语音5"秒'),
+                 (V, '语音15"秒'), (V, '语音6"秒'), (V, '语音5"秒未播放')]
+        done = [I.voice_fingerprint(first, 2)]
+        self.assertNotEqual(I.voice_fingerprint(later, 5), done[0])
+        inc, _ = I.new_inbound(first, later, done_voices=done)
+        self.assertEqual([e[0] for e in inc].count("voice"), 3, "后面三条都是新的，主人那条 5 秒的不能被吞")
+
+
 if __name__ == "__main__":
     unittest.main()

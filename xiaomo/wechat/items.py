@@ -75,16 +75,18 @@ def voice_stable_sig(cls, name):
     return (cls or "") + "\n" + head
 
 
+def _ctx_sig(item):
+    return voice_stable_sig(*item) if is_voice_item(item) else (item[0] or "") + "\n" + (item[1] or "")
+
+
 def voice_fingerprint(items, idx):
-    """同样时长的两条语音也要分开：带上前一条消息。"""
+    """一条语音的指纹：自己的「语音N"秒」＋前面两条消息。只带前一条不够：真机测试里
+    「助理 6 秒的语音问一句 → 主人 5 秒的语音回答」隔一刻钟又出现一次，指纹一样，第二次被当成已处理没回。"""
     if idx < 0 or idx >= len(items):
         return ""
     stable = voice_stable_sig(*items[idx])
-    if idx == 0:
-        return "HEAD||" + stable
-    prev = items[idx - 1]
-    left = voice_stable_sig(*prev) if is_voice_item(prev) else (prev[0] or "") + "\n" + (prev[1] or "")
-    return left + "||" + stable
+    left = [_ctx_sig(items[j]) if j >= 0 else "HEAD" for j in (idx - 2, idx - 1)]
+    return "||".join(left + [stable])
 
 
 MEDIA_ZH = {"image": "图片", "file": "文件", "video": "视频", "location": "位置", "link": "链接", "card": "名片",
