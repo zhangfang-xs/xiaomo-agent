@@ -230,6 +230,7 @@ def tool_call_owner(text="", topic=""):
 def spawn(text, topic="", msg="", src=""):
     """后台起一个打电话进程（通讯枢纽、文字助理用），不等结果。"""
     import subprocess
+    from ..dispatch.jobs import BACKGROUND
     args = [sys.executable, "-m", "xiaomo.call.outbound", "--text", text]
     if topic:
         args += ["--topic", topic]
@@ -242,7 +243,7 @@ def spawn(text, topic="", msg="", src=""):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     with open(log_path, "a", encoding="utf-8") as lf:
         subprocess.Popen(args, cwd=root, stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ),
-                         creationflags=(0x00000008 | 0x00000200) if os.name == "nt" else 0)   # DETACHED | NEW_GROUP
+                         creationflags=BACKGROUND if os.name == "nt" else 0)   # 不弹窗口，见 dispatch.jobs.BACKGROUND
     return True
 
 

@@ -219,6 +219,14 @@ class RunnerCliTests(Base):
         self.assertEqual([os.path.basename(x) for x in send], ["图.svg"])
         self.assertEqual(runner._svg_size(os.path.join(sd, "图.svg")), (300, 200))
 
+    def test_background_spawn_has_no_window(self):
+        """真机测试：派活时弹出一个空的终端窗口。DETACHED_PROCESS 会让 CREATE_NO_WINDOW 失效。"""
+        self.assertTrue(J.BACKGROUND & 0x08000000, "要 CREATE_NO_WINDOW")
+        self.assertFalse(J.BACKGROUND & 0x00000008, "不能 DETACHED_PROCESS")
+        import inspect
+        from xiaomo.call import outbound
+        self.assertIn("BACKGROUND", inspect.getsource(outbound.spawn))
+
     def test_no_files_nothing_sent(self):
         called = []
         saved = runner.SEND_FILES
