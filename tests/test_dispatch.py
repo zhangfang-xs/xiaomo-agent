@@ -29,6 +29,11 @@ elif mode == "fail":
     sys.stderr.write("Error: Not logged in\\n"); sys.exit(1)
 elif mode == "slow":
     time.sleep(30)
+elif mode == "attach":
+    import os
+    d = os.path.join(os.getcwd(), "要发的文件")
+    open(os.path.join(d, "电路图.png"), "wb").write(b"PNG")
+    print("图画好了，在要发的文件里")
 ''')
 
 
@@ -164,6 +169,32 @@ class RunnerCliTests(Base):
         self.assertEqual(job["status"], "failed")
         self.assertIn("登录", job["note"])
         self.assertIn("【D 没办成】", self.sent[0][1])
+
+    def test_files_in_send_dir_are_sent(self):
+        """真机测试：主人要 Claude 画电路图发给他——以前只发文字和路径，手机上拿不到图。"""
+        got = []
+        saved = runner.SEND_FILES
+        runner.SEND_FILES = lambda paths, sender: got.append((sender, paths)) or (True, "ok")
+        try:
+            job = self.run_one("G", "attach")
+        finally:
+            runner.SEND_FILES = saved
+        self.assertEqual(job["status"], "done")
+        self.assertTrue(job.get("files_sent"))
+        self.assertEqual(got[0][0], "G")
+        self.assertTrue(got[0][1][0].endswith("电路图.png"))
+        self.assertIn("附件 1 个", self.sent[0][1])
+        self.assertIn("要发的文件", runner.build_prompt(job, "r"), "提示词告诉它往哪放")
+
+    def test_no_files_nothing_sent(self):
+        called = []
+        saved = runner.SEND_FILES
+        runner.SEND_FILES = lambda paths, sender: called.append(paths) or (True, "ok")
+        try:
+            self.run_one("H", "stdout")
+        finally:
+            runner.SEND_FILES = saved
+        self.assertEqual(called, [])
 
     def test_timeout(self):
         config.load().setdefault("dispatch", {})["timeout_minutes"] = 0.03

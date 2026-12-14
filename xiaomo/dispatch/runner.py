@@ -32,6 +32,9 @@ TEXT_MAX = 1500
 SEND = None          # 测试换成假的：SEND(text, sender) -> (ok, 说明)
 CALL = None          # 测试换成假的：CALL(topic, text) -> (ok, 说明)
 POST = None          # 测试换成假的：POST(url, body, headers) -> (http 状态, dict)
+SEND_FILES = None    # 测试换成假的：SEND_FILES(paths, sender) -> (ok, 说明)
+SEND_DIR = "要发的文件"   # 工作文件夹里的这个子文件夹：里面的文件办完后经微信发给主人
+FILES_MAX, FILE_MB_MAX = 5, 20
 
 
 def log(*a):
@@ -100,14 +103,17 @@ PREAMBLE = (
     "这是{owner}经微信助理{me}交给你的事。你在后台无人值守地运行，不能提问，也没人批准额外权限。\n"
     "规矩：\n1. {rule}\n2. 时间一律按{tz}。\n"
     "3. 最后一段是给{owner}的结果，会原样发到{owner}的微信：简短、纯文字、不用 Markdown 表格；"
-    "做了什么、结论是什么、写了或改了哪些文件（写全路径）。没办成就说清原因。\n\n"
+    "做了什么、结论是什么、写了或改了哪些文件（写全路径）。没办成就说清原因。\n"
+    "4. 要发给{owner}的图片、文档（比如画好的图、做好的表），存进 {send_dir}，办完会自动经微信发过去"
+    "（最多 {files_max} 个、每个不超过 {file_mb} MB；手机上要能直接打开，图片用 PNG 或 JPG）。别的文件留在工作文件夹里。\n\n"
     "要办的事：{task}\n"
 )
 
 
 def build_prompt(job, rule):
     p = PREAMBLE.format(owner=config.owner_name(), me=config.assistant_name(), tz=config.get("time", "label") or "本地时间",
-                        rule=rule.format(workdir=job["workdir"], owner=config.owner_name()), task=job["task"])
+                        rule=rule.format(workdir=job["workdir"], owner=config.owner_name()), task=job["task"],
+                        send_dir=os.path.join(job["workdir"], SEND_DIR), files_max=FILES_MAX, file_mb=FILE_MB_MAX)
     extra = (job.get("prompt") or "").strip()
     if extra and J._norm(extra) != J._norm(job["task"]):
         p += "\n%s按%s的意思写的说明：\n%s\n" % (config.assistant_name(), config.owner_name(), extra)
@@ -201,7 +207,7 @@ def _kill_tree(p):
 
 def execute_cli(job, agent):
     """-> (办成没有, 结果, 备注)。"""
-    os.makedirs(job["workdir"], exist_ok=True)
+    os.makedirs(os.path.join(job["workdir"], SEND_DIR), exist_ok=True)
     out_file = os.path.join(job["workdir"], "_最后回复.md")
     try:
         spec = spec_of(agent)
@@ -294,12 +300,37 @@ def place_call(topic, text):
     return outbound.spawn(text, topic, src="交办回电"), "已开始拨号"
 
 
+def outgoing_files(workdir):
+    """工作文件夹里「要发的文件」下的文件 -> (要发的, 没发的文件名)。太多、太大的不发，告诉主人在哪。"""
+    d = os.path.join(workdir, SEND_DIR)
+    if not os.path.isdir(d):
+        return [], []
+    send, skipped = [], []
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if not os.path.isfile(p):
+            continue
+        if len(send) >= FILES_MAX or os.path.getsize(p) > FILE_MB_MAX * 1024 * 1024:
+            skipped.append(f)
+        else:
+            send.append(p)
+    return send, skipped
+
+
+def send_files(paths, sender):
+    if SEND_FILES:
+        return SEND_FILES(paths, sender)
+    from ..hub import client
+    code, j = client.request("POST", "/v1/message/file", {"paths": paths, "from": sender}, timeout=300)
+    return bool(j.get("ok") or j.get("queued")), str(j.get("message") or j.get("reason") or j.get("error") or code)[:80]
+
+
 def report(job, ok, text, note):
     """办完／没办成：存结果、发微信、记会话、要回电的打电话。"""
     from .. import memory
     name = job["agent"]
     job.update(status="done" if ok else "failed", ended=time.time(), note=note)
-    full = ""
+    full, files = "", []
     if ok:
         full = os.path.join(job["workdir"], "结果.md")
         try:
@@ -310,10 +341,23 @@ def report(job, ok, text, note):
             full = ""
         body = text if len(text) <= TEXT_MAX else text[:TEXT_MAX].rstrip() + "……（太长，全文在 %s）" % full
         msg = "【%s 办完了】%s\n\n%s" % (name, job["task"][:40], body)
+        files, skipped = outgoing_files(job["workdir"])
+        if files:
+            msg += "\n\n（附件 %d 个，接着发）" % len(files)
+        if skipped:
+            msg += "\n（还有 %d 个文件太多或太大没发：%s，在 %s）" % (
+                len(skipped), "、".join(skipped[:5]), os.path.join(job["workdir"], SEND_DIR))
     else:
         msg = "【%s 没办成】%s\n原因：%s（编号 %s）" % (name, job["task"][:40], note, job["id"])
     sent, why_ = send_text(msg, name)
     job.update(sent=bool(sent), sent_note=why_)
+    if ok and files:
+        f_ok, f_why = send_files(files, name)
+        job.update(files_sent=bool(f_ok), files_note=f_why)
+        log(job["id"], "附件 %d 个" % len(files), "已发" if f_ok else "没发出去：" + f_why)
+        if not f_ok:
+            memory.append("system", "%s 办完的附件没发出去（%s），在 %s" % (name, f_why, os.path.join(job["workdir"], SEND_DIR)),
+                          "system")
     J.save(job)
     if not sent:                          # 微信没发出去：至少记进会话，助理被问到时知道
         memory.append("system", msg[:600], "system")
