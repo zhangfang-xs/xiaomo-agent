@@ -23,7 +23,12 @@ def register(name, description, parameters, fn):
 
 
 def schemas():
-    return [t["schema"] for t in TOOLS.values()]
+    """给模型的工具说明。说明里写的「主人」换成配置里的称呼：提示词用配置的称呼、工具说明却写死「主人」时，
+    模型会以为是两个人（真机全流程测试抓到：明明点了名，它回「主人没点名交给谁」）。"""
+    import json
+    owner = json.dumps(config.owner_name(), ensure_ascii=False)[1:-1]
+    raw = json.dumps([t["schema"] for t in TOOLS.values()], ensure_ascii=False)
+    return json.loads(raw.replace("主人", owner))
 
 
 def call(name, raw_args):
@@ -119,7 +124,7 @@ register("remember", "主人明确让你记住某个偏好或事实时调用。�
 register("forget", "主人让你忘掉某条记住的事时调用。",
          {"type": "object", "properties": {"text": {"type": "string", "description": "那条里的关键词"}},
           "required": ["text"]}, forget)
-register("call_owner", "主人明确要你给他打微信电话时才调用（例如「给我打个电话」）。别的情况不要打。",
+register("call_owner", "主人明确要你打微信电话过去时才调用（例如「给我打个电话」）。别的情况不要打。",
          {"type": "object", "properties": {
              "text": {"type": "string", "description": "电话里要讲的内容；只是让你回个电话就写一句来意"},
              "topic": {"type": "string", "description": "一句话来意"}}}, _call_owner)
@@ -144,12 +149,12 @@ def _task_status():
 register("list_agents", "看现在连着哪些能派活的智能体。主人已经点名交给谁时不用先看，直接派。", {"type": "object", "properties": {}},
          _list_agents)
 register("dispatch_task",
-         "把主人交代的、要在电脑上动手的事交给他点名的智能体（登记名或别名都行）。只有结果里写了「已交给」才能说交出去了；"
-         "写了「没交出去」就照实告诉主人。主人没点名交给谁时，先问一句交给哪一位，不要替他选。",
+         "把主人交代的、要在电脑上动手的事交给主人点名的智能体（登记名或别名都行，不分大小写）。只有结果里写了「已交给」才能说交出去了；"
+         "写了「没交出去」就照实告诉主人。主人这句话里没说交给谁时，先问一句交给哪一位，不要自己选。",
          {"type": "object", "properties": {
              "to": {"type": "string", "description": "交给谁（登记名或别名）"},
              "task": {"type": "string", "description": "一句话说清要办什么"},
              "prompt": {"type": "string", "description": "给对方的详细说明：要做到什么程度、有哪些限制、结果怎么交"},
-             "callback": {"type": "boolean", "description": "主人要求办完打电话告诉他时为 true"}},
+             "callback": {"type": "boolean", "description": "主人要求办完打电话告知时为 true"}},
           "required": ["to", "task"]}, _dispatch)
 register("task_status", "主人问交代的事办得怎么样了时调用。", {"type": "object", "properties": {}}, _task_status)

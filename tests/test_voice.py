@@ -112,6 +112,47 @@ class NotesTests(unittest.TestCase):
         self.assertEqual(notes.clean_transcript("转换中"), None)
         self.assertEqual(notes.clean_transcript("好的\n12″"), "好的")
 
+    def test_inline_transcript(self):
+        self.assertEqual(notes.inline_transcript('语音3"秒帮我记一下，明天买牛奶。'), "帮我记一下，明天买牛奶。")
+        self.assertIsNone(notes.inline_transcript('语音3"秒未播放'))
+        self.assertIsNone(notes.inline_transcript('语音4"秒已播放'))
+        self.assertIsNone(notes.inline_transcript("你好"))
+
+    def test_bubble_renamed_after_read(self):
+        """真机全流程测试抓到：读到时叫「语音3"秒未播放」，一秒后微信把转写接上、名字变了，按原名找不到。"""
+        class C:
+            def __init__(self, cls, name):
+                self.ClassName, self.Name = cls, name
+
+        class L:
+            def __init__(self, kids):
+                self.kids = kids
+
+            def Exists(self, *a):
+                return True
+
+            def GetChildren(self):
+                return self.kids
+
+        class W:
+            def __init__(self, kids):
+                self.lst = L(kids)
+
+            def ListControl(self, **k):
+                return self.lst
+
+        V = "mmui::ChatVoiceItemView"
+        old, new = C(V, '语音3"秒以前那条'), C(V, '语音3"秒帮我记一下，明天买牛奶。')
+        w = W([old, C("mmui::ChatTextItemView", "好"), C(V, '语音5"秒别的'), new])
+        self.assertIs(notes.find_item(w, V, '语音3"秒未播放'), new, "按「语音3\"秒」找到最新那条")
+        self.assertIs(notes.find_item(w, V, '语音3"秒以前那条'), old, "名字完全一样的优先")
+        self.assertIsNone(notes.find_item(w, V, '语音9"秒未播放'))
+        self.assertEqual(notes.transcribe_via_wechat(None, w, V, '语音3"秒未播放'), "帮我记一下，明天买牛奶。",
+                         "微信已经转好的直接用，不点菜单")
+
+    def test_transcribe_uses_name_when_already_transcribed(self):
+        self.assertEqual(notes.transcribe(None, None, "V", '语音3"秒明天买牛奶'), "明天买牛奶")
+
     def test_no_text_no_action(self):
         self.assertFalse(notes.send_voice(None, None, "  "))
         self.assertEqual(notes.LAST_ERROR, "没有要说的字")

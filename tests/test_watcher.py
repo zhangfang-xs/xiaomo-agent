@@ -71,6 +71,46 @@ class AgentTests(Base):
         agent.post = FakeModel("已调用 get_time", "已调用 get_time")
         self.assertIn("没办成", agent.reply_to("几点了"))
 
+    def test_claimed_dispatch_without_tool_is_nudged(self):
+        """真机全流程测试抓到：没调 dispatch_task 就回「已交给 Claude，编号 J…」。"""
+        from xiaomo.hub import registry as reg
+        reg.upsert_agent("Claude", "cli", preset="claude-code")
+        saved = __import__("xiaomo.dispatch.jobs", fromlist=["x"]).SPAWN
+        from xiaomo.dispatch import jobs
+        jobs.SPAWN = lambda name: None
+        try:
+            agent.post = model = FakeModel(
+                "已交给Claude，编号J20261214_203328_claude，结果会直接发给你。",
+                {"content": "", "tool_calls": [{"id": "1", "function": {
+                    "name": "dispatch_task", "arguments": '{"to": "Claude", "task": "算19×21"}'}}]},
+                "已交给 Claude，办完发你。")
+            self.assertEqual(agent.reply_to("让 Claude 算一下 19 乘以 21"), "已交给 Claude，办完发你。")
+        finally:
+            jobs.SPAWN = saved
+        self.assertEqual(len(model.bodies), 3)
+        self.assertTrue(any("还没办" in (m.get("content") or "") for m in model.bodies[1]["messages"]), "追问过一次")
+        self.assertEqual(len(jobs.load_jobs()), 1, "真交出去了一件")
+
+    def test_claimed_remember_twice_admits(self):
+        agent.post = FakeModel("已记住：明天买牛奶。", "好的，已经记下了。")
+        out = agent.reply_to("帮我记一下明天买牛奶")
+        self.assertIn("还没记下", out)
+        self.assertEqual(tools.load_facts(), [])
+
+    def test_real_tool_backs_claim(self):
+        agent.post = model = FakeModel(
+            {"content": "", "tool_calls": [{"id": "1", "function": {"name": "remember", "arguments": '{"text": "明天买牛奶"}'}}]},
+            "已记住：明天买牛奶。")
+        self.assertEqual(agent.reply_to("帮我记一下明天买牛奶"), "已记住：明天买牛奶。")
+        self.assertEqual(len(model.bodies), 2, "真调过工具就不再追问")
+
+    def test_unbacked_claim_patterns(self):
+        self.assertEqual(agent.unbacked_claim("已交给Claude，编号J20261214_203328_claude", set()), "交出去")
+        self.assertIsNone(agent.unbacked_claim("已交给Claude", {"dispatch_task"}))
+        self.assertIsNone(agent.unbacked_claim("交代给 Claude 的那件正在办", set()))
+        self.assertEqual(agent.unbacked_claim("好的，已經記下了", set()), "记下")
+        self.assertIsNone(agent.unbacked_claim("现在下午两点。", set()))
+
     def test_model_down_safe_reply(self):
         def down(body, timeout=60):
             raise agent.ModelError("没有配置")

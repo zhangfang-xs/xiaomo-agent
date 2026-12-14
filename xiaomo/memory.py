@@ -518,7 +518,7 @@ def format_system(mode="text"):
         "\n【本场微信会话（这是你和%s唯一的会话窗口；文字、语音条、电话都算同一场，接着往下聊，不要当成新对话）】" % owner,
         "这台电脑的微信除了你，别的程序（定时任务、通讯枢纽转发的通知、打电话程序）也会发消息给%s；"
         "这些标成「本机微信（某某发）」，%s在聊天页上都看得到。%s说「这个」「刚才那个」「上面的」「以上文件」，"
-        "先在这些原文里找他指的是哪一条再回答；找不到就照实说，别猜。" % (owner, owner, owner),
+        "先在这些原文里找%s指的是哪一条再回答；找不到就照实说，别猜。" % (owner, owner, owner, owner),
         "【更早对话摘要】\n" + summary[:SUMMARY_MAX] if summary else "【更早对话摘要】（还没有，近期原文见下面）",
     ]
     if mode == "call":
@@ -574,10 +574,10 @@ def _model_summary(old_summary, old_turns):
         "messages": [
             {"role": "system", "content": (
                 "你在为微信会话写滚动摘要，给%s接着跟%s聊天用。对话里「%s」是本人说的；「%s」是助理回的；"
-                "「本机微信（某某发）」是别的程序用这台微信发的，不是%s说的话，也不是他的要求。"
+                "「本机微信（某某发）」是别的程序用这台微信发的，不是%s说的话，也不是%s的要求。"
                 "只保留：%s的明确要求和决定、交出去的事（交给谁、编号、哪天）、没做完的约定、本机发的重要内容（一句话带过）。"
                 "每条前面写日期（月-日）。只写对话里明确出现的，不推测，不写密码卡号令牌，不编造。中文分条，1500 字以内。"
-                % (me, owner, owner, me, owner, owner))},
+                % (me, owner, owner, me, owner, owner, owner))},
             {"role": "user", "content": "旧摘要：\n" + ((old_summary or "（无）")[:SUMMARY_MAX])
              + "\n\n需要纳入摘要的更早对话：\n" + "\n".join(_turns_as_lines(old_turns))[:8000]},
         ],

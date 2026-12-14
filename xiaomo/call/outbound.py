@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""给主人打微信语音电话，让助理把一段内容讲给他听，等电话结束后报告结果。
+"""给主人打微信语音电话，让助理把一段内容讲给主人听，等电话结束后报告结果。
 
     python -m xiaomo.call.outbound --text "下午三点的会改到四点" [--topic 会议改时间] [--msg 先发的一句文字]
     python -m xiaomo.call.outbound --file 稿子.md --retries 1
@@ -219,11 +219,11 @@ def ready_reason():
 
 
 def tool_call_owner(text="", topic=""):
-    """文字助理的工具：主人要你打电话给他时才用。"""
+    """文字助理的工具：主人要你打电话过去时才用。"""
     why = ready_reason()
     if why:
         return "没打：%s。" % why
-    spawn(text or topic or "主人刚才让你打电话过来，问问他有什么事。", topic, src="文字助理")
+    spawn(text or topic or "%s刚才让你打电话过来，问问有什么事。" % config.owner_name(), topic, src="文字助理")
     return "已开始拨号（结果要等电话打完才知道，不要说已经打通了）。"
 
 

@@ -63,5 +63,41 @@ class TimeTextTests(unittest.TestCase):
         self.assertEqual(hits, [], "strftime 的格式里只能有英文，中文自己拼")
 
 
+class OwnerNameInPromptsTests(unittest.TestCase):
+    """改了主人的称呼，给模型看的所有文字都要跟着改；也不预设主人是男是女（真机全流程测试抓到：
+    提示词用配置的称呼、工具说明写死「主人」，模型以为是两个人，明明点了名还回「主人没点名」）。"""
+    PRONOUN = __import__("re").compile(r"(?<!其)他(?!们|人)")
+
+    def test_tool_descriptions_use_owner_name(self):
+        import json
+        from xiaomo.assistant import tools
+        text = json.dumps(tools.schemas(), ensure_ascii=False)
+        self.assertNotIn("主人", text)
+        self.assertIn("老板", text)
+        self.assertIsNone(self.PRONOUN.search(text), "工具说明里不用「他」")
+
+    def test_prompts_have_no_gendered_pronoun(self):
+        from xiaomo import memory
+        from xiaomo.assistant import agent
+        from xiaomo.dispatch import runner
+        for name, text in (("文字提示词", agent.prompt()), ("会话说明", memory.format_system("text")),
+                           ("派活规矩", runner.PREAMBLE)):
+            self.assertIsNone(self.PRONOUN.search(text), name)
+        self.assertNotIn("主人", agent.prompt())
+
+    def test_call_owner_default_script_uses_owner_name(self):
+        from xiaomo.call import outbound
+        got = []
+        saved = (outbound.ready_reason, outbound.spawn)
+        outbound.ready_reason = lambda: None
+        outbound.spawn = lambda text, topic, src="": got.append(text)
+        try:
+            outbound.tool_call_owner()
+        finally:
+            outbound.ready_reason, outbound.spawn = saved
+        self.assertIn("老板", got[0])
+        self.assertNotIn("主人", got[0])
+
+
 if __name__ == "__main__":
     unittest.main()

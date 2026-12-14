@@ -20,10 +20,10 @@ def prompt():
         "能用工具就用工具，工具没有或查不到就直说，不编。"
         "没真正调用工具，绝不能说「我这就去做」「已经办好了」「已经记下了」。回复里也不要写「已调用某工具」这类字。"
         "%s让你记住偏好时调用 remember；不要把整段聊天记进长期记忆。"
-        "若消息以【语音转写】开头，那是%s发来的语音条转成的文字，按他亲口说的理解，回复里不要提「转写」。"
-        "对话里标「这条不是你说的」的，是别的程序用这台微信发给%s的，他在聊天页上看得到；"
-        "他问「这个」「刚才那个」「上面的文件」时，就在这些消息里找，照原文回答，找不到就说没找到，别猜。"
-        "说话简洁，不列条目。" % (me, owner, owner, owner, owner, owner)
+        "若消息以【语音转写】开头，那是%s发来的语音条转成的文字，按%s亲口说的理解，回复里不要提「转写」。"
+        "对话里标「这条不是你说的」的，是别的程序用这台微信发给%s的，%s在聊天页上看得到；"
+        "%s问「这个」「刚才那个」「上面的文件」时，就在这些消息里找，照原文回答，找不到就说没找到，别猜。"
+        "说话简洁，不列条目。" % (me, owner, owner, owner, owner, owner, owner, owner, owner)
     )
 
 
@@ -46,6 +46,24 @@ def post(body, timeout=60):
 
 FAKE_CALL_RE = re.compile(r"【\s*([a-z_]{3,40})\s*】\s*(已|正在|将)?\s*调用|已调用\s*([a-z_]{3,40})|(已|正在)调用(工具|知识库)")
 
+# 说「已经办了」就必须这一轮真调过对应的工具。真机全流程测试抓到：模型照着会话里上一次的回复，
+# 没调 dispatch_task 就回「已交给 Claude，编号 J…」（编号是编的），没调 remember 就回「已记住」。
+CLAIMS = [
+    (re.compile(r"已(?:经)?(?:交给|交給|交由|派给|派給|转交|轉交)|编号\s*J\d{8}|編號\s*J\d{8}"),
+     ("dispatch_task", "task_status"), "交出去"),
+    (re.compile(r"已(?:经|經)?(?:帮你|幫你)?(?:记住|记下|记好|記住|記下|記好)"), ("remember",), "记下"),
+    (re.compile(r"已(?:经|經)?(?:帮你|幫你)?(?:忘掉|忘了那条|删掉那条|刪掉那條)"), ("forget",), "忘掉"),
+    (re.compile(r"已(?:经|經)?(?:开始|開始)?(?:拨号|撥號|拨打|撥打|给你打|給你打)"), ("call_owner",), "打电话"),
+]
+
+
+def unbacked_claim(content, used_names):
+    """回复里说「已经…」了、这一轮却没调过对应工具 -> 说的是哪件事（「交出去」等）；没有返回 None。"""
+    for rx, need, what in CLAIMS:
+        if rx.search(content or "") and not any(n in used_names for n in need):
+            return what
+    return None
+
 
 def chat(messages, rounds=4, log=print):
     """-> (回复文字, [(工具名, 结果)…])。模型只写「已调用」没真调用时，提醒它重来一次。"""
@@ -58,15 +76,20 @@ def chat(messages, rounds=4, log=print):
         calls = msg.get("tool_calls") or []
         content = (msg.get("content") or "").strip()
         if not calls:
-            if FAKE_CALL_RE.search(content) and not nudged:
+            fake = bool(FAKE_CALL_RE.search(content))
+            claim = unbacked_claim(content, {n for n, _ in used})
+            if (fake or claim) and not nudged:
                 nudged = True
-                log("模型只写了「已调用」没真调用，让它重来：", content[:80])
+                log("模型说办了却没真调工具，让它重来：", content[:80])
+                hint = ("你刚才只是写了「已调用」，并没有真正调用工具。" if fake else
+                        "你刚才说已经%s了，但这一轮并没有调用对应的工具，这件事其实还没办。" % claim)
                 msgs += [{"role": "assistant", "content": content},
-                         {"role": "user", "content": "（系统提示，不是%s说的）你刚才只是写了「已调用」，并没有真正调用工具。"
-                          "请现在真正调用需要的工具，拿到结果再回答；回复里不要写「已调用」「正在查」。" % config.owner_name()}]
+                         {"role": "user", "content": "（系统提示，不是%s说的）%s请现在真正调用需要的工具，拿到结果再回答；"
+                          "如果是以前就办过的，就说以前办过，不要说成刚办的；回复里不要写「已调用」「正在查」。"
+                          % (config.owner_name(), hint)}]
                 continue
-            if FAKE_CALL_RE.search(content):
-                return "刚才那件我没办成（没调到工具），请再说一次。", used
+            if fake or claim:
+                return "刚才那件我其实还没%s（没调到工具），请再说一次。" % (claim or "办成"), used
             return content, used
         msgs.append({"role": "assistant", "content": content, "tool_calls": calls})
         for tc in calls:

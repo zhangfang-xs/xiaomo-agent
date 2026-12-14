@@ -265,14 +265,34 @@ def clean_transcript(raw, before=""):
     return tx or None
 
 
+def same_voice(cls, name, c_cls, c_name):
+    """是不是同一条语音：名字一样，或「语音N"秒」开头一样。气泡名字会变——「未播放」会没、
+    微信会自己把转写接在后面（真机全流程测试抓到：读到时还是「语音3"秒未播放」，一秒后就变了）。"""
+    return (c_cls or "") == (cls or "") and (
+        (c_name or "") == (name or "") or I.voice_stable_sig(cls, c_name) == I.voice_stable_sig(cls, name))
+
+
+def inline_transcript(name):
+    """微信已经把转写接在气泡名字后面（例如「语音3"秒帮我记一下」）时，直接拿出来；没有返回 None。"""
+    m = I._VOICE_HEAD_RE.match(name or "")
+    if not m:
+        return None
+    rest = I.PLAY_STATE_RE.sub("", (name or "")[m.end():]).strip()
+    return clean_transcript(rest) if rest else None
+
+
 def find_item(w, cls, name):
+    """在聊天列表里找这条语音：名字完全一样的优先，没有就找开头「语音N"秒」一样的；都取最新的一条。"""
     lst = w.ListControl(searchDepth=25, AutomationId=N.MESSAGE_LIST_AID)
-    found = None
+    exact = same = None
     if lst.Exists(0, 0.3):
         for c in lst.GetChildren():
-            if (c.ClassName or "") == cls and (c.Name or "") == name:
-                found = c                         # 同名多条取最后一条（最新的）
-    return found
+            n = c.Name or ""
+            if (c.ClassName or "") == cls and n == name:
+                exact = c
+            elif same_voice(cls, name, c.ClassName, n):
+                same = c
+    return exact or same
 
 
 BUBBLE_HALF = 35        # 语音泡中线离消息行上边的距离
@@ -341,8 +361,8 @@ def _transcript_of(h, cls, name):
     for i in range(len(kids) - 1, -1, -1):
         c = kids[i]
         n = c.Name or ""
-        if (c.ClassName or "") == cls and (n == name or n.startswith(name)):
-            tx = clean_transcript(n, name)
+        if same_voice(cls, name, c.ClassName, n) or ((c.ClassName or "") == cls and n.startswith(name)):
+            tx = inline_transcript(n) or clean_transcript(n, name)
             if tx:
                 return tx
             for x in c.GetChildren():
@@ -361,7 +381,7 @@ def transcribe_via_wechat(h, w, cls, name, timeout=15):
     if item is None:
         _err("列表里找不到这条语音")
         return None
-    already = clean_transcript(item.Name or "", name)
+    already = inline_transcript(item.Name) or clean_transcript(item.Name or "", name)
     if already:
         return already
     pt, popups = bubble_menu(h, item)
@@ -446,7 +466,9 @@ def transcribe(h, w, cls, name):
     LAST_ERROR = None
     ui.set_busy(True, "语音条转写中")
     try:
-        tx = None
+        tx = inline_transcript(name)
+        if tx:
+            return tx                         # 读到时微信就已经转好了
         try:
             tx = transcribe_via_wechat(h, w, cls, name)
         except Exception as e:
