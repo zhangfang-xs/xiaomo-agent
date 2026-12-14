@@ -144,11 +144,25 @@ class NotesTests(unittest.TestCase):
         V = "mmui::ChatVoiceItemView"
         old, new = C(V, '语音3"秒以前那条'), C(V, '语音3"秒帮我记一下，明天买牛奶。')
         w = W([old, C("mmui::ChatTextItemView", "好"), C(V, '语音5"秒别的'), new])
-        self.assertIs(notes.find_item(w, V, '语音3"秒未播放'), new, "按「语音3\"秒」找到最新那条")
+        from xiaomo.wechat import items as I
+        fp = I.voice_fingerprint([(V, '语音5"秒'), (V, '语音3"秒未播放')], 1)     # 读到时它前面是那条 5 秒的
+        self.assertIs(notes.find_item(w, V, '语音3"秒未播放', fp), new, "名字变了，按指纹找到")
+        self.assertIsNone(notes.find_item(w, V, '语音3"秒未播放'), "两条 3 秒的又没指纹：不猜")
         self.assertIs(notes.find_item(w, V, '语音3"秒以前那条'), old, "名字完全一样的优先")
         self.assertIsNone(notes.find_item(w, V, '语音9"秒未播放'))
-        self.assertEqual(notes.transcribe_via_wechat(None, w, V, '语音3"秒未播放'), "帮我记一下，明天买牛奶。",
+        self.assertEqual(notes.transcribe_via_wechat(None, w, V, '语音3"秒未播放', fp=fp), "帮我记一下，明天买牛奶。",
                          "微信已经转好的直接用，不点菜单")
+
+    def test_same_length_voices_not_mixed_up(self):
+        """真机测试抓到：主人 7 秒的语音后面紧跟助理 7 秒的语音，按「语音7"秒」找拿成了后一条的转写。"""
+        from xiaomo.wechat import items as I
+        V, T = "mmui::ChatVoiceItemView", "mmui::ChatTextItemView"
+        seen_then = [(T, "好"), (V, '语音4"秒'), (V, '语音7"秒未播放')]
+        fp = I.voice_fingerprint(seen_then, 2)
+        now = [(T, "好"), (V, '语音4"秒1000×25'), (V, '语音7"秒让cloud帮我查一下天气'), (V, '语音7"秒语音条，25000')]
+        self.assertEqual(notes.locate(now, V, '语音7"秒未播放', fp), 2, "按指纹（时长＋前一条）找准")
+        self.assertIsNone(notes.locate(now, V, '语音7"秒未播放'), "两条一样长又没指纹：宁可找不到也不拿错")
+        self.assertEqual(notes.locate(now[:3], V, '语音7"秒未播放'), 2, "只有一条这么长时照样找得到")
 
     def test_transcribe_uses_name_when_already_transcribed(self):
         self.assertEqual(notes.transcribe(None, None, "V", '语音3"秒明天买牛奶'), "明天买牛奶")

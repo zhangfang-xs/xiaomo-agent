@@ -160,10 +160,10 @@ def send_reply(h, w, text, as_voice=False):
         ui.set_busy(False)
 
 
-def transcribe(h, w, cls, name):
-    """听懂一条语音条。-> 文字或 None。"""
+def transcribe(h, w, cls, name, fp=""):
+    """听懂一条语音条。-> 文字或 None。fp：语音指纹（时长＋前一条），名字变了也能找准是哪一条。"""
     from ..voice import notes
-    tx = notes.transcribe(h, w, cls, name)
+    tx = notes.transcribe(h, w, cls, name, fp)
     if not tx:
         log("语音条没听清：", notes.LAST_ERROR or "转文字和录音识别都没拿到")
     return tx
@@ -217,19 +217,19 @@ def process(st, items, h=None, w=None, bottom=None):
         st["sigs"] = cur[-400:]
         return st
     texts = [ev[1] for ev in incoming if ev[0] == "text"]
-    voices = [(ev[1], ev[2]) for ev in incoming if ev[0] == "voice"]
+    voices = [(ev[1], ev[2], ev[3] if len(ev) > 3 else "") for ev in incoming if ev[0] == "voice"]
     media = [ev[3] for ev in incoming if ev[0] == "media"]
-    st = remember_visible(st, items, voices)    # 先记成已处理：失败也不在下一轮重复
+    st = remember_visible(st, items, [(c, n) for c, n, _ in voices])    # 先记成已处理：失败也不在下一轮重复
     save_seen(st)
     if media:
         line = I.media_turn_text(media)
         log("收到主人媒体，只记下不回：", line[:120])
         memory.append("owner", line, "media")
     heard, unheard = [], 0
-    for cls, name in voices:
+    for cls, name, fp in voices:
         tx = None
         try:
-            tx = transcribe(h, w, cls, name)
+            tx = transcribe(h, w, cls, name, fp=fp)
         except Exception as e:
             log("转写出错：", type(e).__name__, str(e)[:120])
         if tx:
@@ -262,10 +262,13 @@ def main():
     log("启动：只处理「%s」会话的新消息，不回历史" % ui.target())
     st = load_seen()
     h, w, items, tit = read_items(open_if_needed=False)
-    if items and tit == ui.target() and not (st.get("visible") or st.get("sigs")):
+    baseline = bool(items and tit == ui.target())     # 开机时可见的记成已见了没有；没读到就在第一次读到时补
+    if baseline:
+        # 每次启动都把当前可见的记成已见：停着的这段时间里出现的消息（可能是别的程序、别的设备用助理号发的）
+        # 不当成主人刚说的话（真机测试抓到：重启后把一整段旧消息、连助理自己的语音条都当成新来信回了）
         st = remember_visible(st, items, mark_all=True)
         save_seen(st)
-        log("第一次运行：已把当前可见的 %d 条记成历史，不回" % len(items))
+        log("已把当前可见的 %d 条记成历史，不回" % len(items))
     last_busy, last_open_fail, errors = None, 0.0, []
     while True:
         time.sleep(POLL)
@@ -291,8 +294,10 @@ def main():
                     log("打不开「%s」会话，60 秒内不再抢前台" % ui.target())
                     continue
                 last_open_fail = 0.0
-            if not (st.get("visible") or st.get("sigs")):
+            if not baseline:
                 save_seen(remember_visible(st, items, mark_all=True))
+                baseline = True
+                log("已把当前可见的 %d 条记成历史，不回" % len(items))
                 continue
             st = process(st, items, h, w, at_bottom(w))
             _, _, items2, tit2 = read_items(open_if_needed=False)

@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
         self.sent, self.voiced, self.heard = [], [], {}
         self.saved = (watcher.send_reply, agent.post, watcher.transcribe)
         watcher.send_reply = self.fake_send
-        watcher.transcribe = lambda h, w, cls, name: self.heard.get(name)
+        watcher.transcribe = lambda h, w, cls, name, fp="": self.heard.get(name)
 
     def fake_send(self, h, w, text, as_voice=False):
         (self.voiced if as_voice else self.sent).append(text)

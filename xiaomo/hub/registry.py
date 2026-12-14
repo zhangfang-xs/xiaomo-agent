@@ -95,8 +95,13 @@ def lookup_key(s):
 
 
 def aliases_of(agent):
+    """登记的别名＋名字＋预设自带的别名（比如 claude-code 自带 cloud、克劳德：语音转写常这样听错）。"""
     out, seen = [], set()
-    for a in list(agent.get("aliases") or []) + [agent.get("name") or ""]:
+    preset_aliases = []
+    if agent.get("preset"):
+        from ..dispatch.presets import PRESETS
+        preset_aliases = list((PRESETS.get(agent["preset"]) or {}).get("aliases") or [])
+    for a in list(agent.get("aliases") or []) + [agent.get("name") or ""] + preset_aliases:
         k = _norm(a)
         if k and k not in seen:
             seen.add(k)

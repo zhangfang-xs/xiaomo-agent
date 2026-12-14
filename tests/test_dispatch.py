@@ -65,6 +65,19 @@ class RegistryPresetTests(Base):
         self.assertEqual(reg.find_agent("克劳德")["preset"], "claude-code")
         self.assertEqual(reg.list_agents()[0]["preset"], "claude-code")
 
+    def test_preset_aliases_for_misheard_names(self):
+        """微信把「Claude」转写成「cloud」：claude-code 预设自带这些别名。"""
+        reg.upsert_agent("Claude", "cli", preset="claude-code")
+        for said in ("cloud", "Cloud", "克劳德", "claude"):
+            self.assertEqual((reg.find_agent(said) or {}).get("name"), "Claude", said)
+        self.assertIsNone(reg.find_agent("Codex"))
+
+    def test_full_access_rule_uses_owner_name(self):
+        job = {"workdir": "W", "task": "整理"}
+        text = runner.build_prompt(job, presets.PRESETS["codex-full"]["rule"])
+        self.assertIn("让老板决定", text)
+        self.assertNotIn("主人", text)
+
     def test_spec_and_exe(self):
         spec = presets.spec_of({"preset": "codex"})
         self.assertIn("{workdir}", spec["command"])

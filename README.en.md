@@ -25,7 +25,7 @@ Code comments, prompts and the other docs are in Chinese; this page covers setup
 ## Requirements
 
 - Windows 10/11, Python 3.11+
-- WeChat 4.x desktop, signed in with a dedicated assistant account that has you as a contact (with a remark name)
+- WeChat 4.x desktop, signed in with a dedicated assistant account that has you as a contact (with a remark name). Use that account only for Xiaomo: WeChat does not tell programs who sent a message, so anything sent from it elsewhere is read as coming from you
 - Alibaba Cloud Model Studio (DashScope) API key
 - [Voicemeeter](https://vb-audio.com/Voicemeeter/) (free virtual audio mixer) for voice notes and calls
 

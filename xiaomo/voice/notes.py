@@ -281,18 +281,32 @@ def inline_transcript(name):
     return clean_transcript(rest) if rest else None
 
 
-def find_item(w, cls, name):
-    """在聊天列表里找这条语音：名字完全一样的优先，没有就找开头「语音N"秒」一样的；都取最新的一条。"""
+def locate(pairs, cls, name, fp=""):
+    """在 [(类名, 名字)…]（就是聊天列表的子项）里找这条语音，返回下标或 None。
+    先找名字完全一样的；名字变了（「未播放」没了、微信接上了转写）就按指纹找：「语音N"秒」＋前一条消息。
+    同样时长的语音不止一条、指纹又对不上时，宁可找不到，也不拿别的语音顶替
+    （真机测试抓到过：两条 7 秒的语音，拿了后一条的转写当前一条的话）。"""
+    exact = [i for i, (c, n) in enumerate(pairs) if c == cls and n == name]
+    if exact:
+        return exact[-1]
+    if fp:
+        hits = [i for i, (c, n) in enumerate(pairs) if c == cls and I.voice_fingerprint(pairs, i) == fp]
+        if hits:
+            return hits[-1]
+    same = [i for i, (c, n) in enumerate(pairs) if same_voice(cls, name, c, n)]
+    return same[0] if len(same) == 1 else None
+
+
+def _list_kids(w):
     lst = w.ListControl(searchDepth=25, AutomationId=N.MESSAGE_LIST_AID)
-    exact = same = None
-    if lst.Exists(0, 0.3):
-        for c in lst.GetChildren():
-            n = c.Name or ""
-            if (c.ClassName or "") == cls and n == name:
-                exact = c
-            elif same_voice(cls, name, c.ClassName, n):
-                same = c
-    return exact or same
+    return list(lst.GetChildren()) if lst.Exists(0, 0.3) else []
+
+
+def find_item(w, cls, name, fp=""):
+    """在聊天列表里找这条语音（找法见 locate）。"""
+    kids = _list_kids(w)
+    i = locate([(c.ClassName or "", c.Name or "") for c in kids], cls, name, fp)
+    return kids[i] if i is not None else None
 
 
 BUBBLE_HALF = 35        # 语音泡中线离消息行上边的距离
@@ -354,30 +368,28 @@ def _menu_item(popups, names):
     return None, None
 
 
-def _transcript_of(h, cls, name):
-    w2 = ui.auto.ControlFromHandle(h)
-    lst = w2.ListControl(searchDepth=25, AutomationId=N.MESSAGE_LIST_AID)
-    kids = list(lst.GetChildren()) if lst.Exists(0, 0.3) else []
-    for i in range(len(kids) - 1, -1, -1):
-        c = kids[i]
-        n = c.Name or ""
-        if same_voice(cls, name, c.ClassName, n) or ((c.ClassName or "") == cls and n.startswith(name)):
-            tx = inline_transcript(n) or clean_transcript(n, name)
-            if tx:
-                return tx
-            for x in c.GetChildren():
-                tx = clean_transcript(x.Name or "")
-                if tx:
-                    return tx
-            if i + 1 < len(kids) and "TextItemView" in (kids[i + 1].ClassName or ""):
-                return clean_transcript(kids[i + 1].Name or "")     # 有的版本把转写放在下一条
-            return None
+def _transcript_of(h, cls, name, fp=""):
+    kids = _list_kids(ui.auto.ControlFromHandle(h))
+    i = locate([(c.ClassName or "", c.Name or "") for c in kids], cls, name, fp)
+    if i is None:
+        return None
+    c = kids[i]
+    n = c.Name or ""
+    tx = inline_transcript(n) or clean_transcript(n, name)
+    if tx:
+        return tx
+    for x in c.GetChildren():
+        tx = clean_transcript(x.Name or "")
+        if tx:
+            return tx
+    if i + 1 < len(kids) and "TextItemView" in (kids[i + 1].ClassName or ""):
+        return clean_transcript(kids[i + 1].Name or "")     # 有的版本把转写放在下一条
     return None
 
 
-def transcribe_via_wechat(h, w, cls, name, timeout=15):
+def transcribe_via_wechat(h, w, cls, name, timeout=15, fp=""):
     """右键语音条 → 点「语音转文字」→ 等微信把文字写出来。拿不到返回 None。"""
-    item = find_item(w, cls, name)
+    item = find_item(w, cls, name, fp)
     if item is None:
         _err("列表里找不到这条语音")
         return None
@@ -397,17 +409,17 @@ def transcribe_via_wechat(h, w, cls, name, timeout=15):
     deadline = time.time() + timeout
     while time.time() < deadline:
         time.sleep(0.6)
-        tx = _transcript_of(h, cls, name)
+        tx = _transcript_of(h, cls, name, fp)
         if tx:
             return tx
     _err("点了「转文字」，%d 秒内没出文字" % timeout)
     return None
 
 
-def transcribe_by_playing(h, w, cls, name):
+def transcribe_by_playing(h, w, cls, name, fp=""):
     """点一下语音条让它播放：系统默认播放设备临时切到 Voicemeeter（不从音箱放），从 assistant_in 录下来交给百炼识别。
     微信放语音跟系统默认走，只改微信进程的设备没用（真机测试实测）；切换只持续这条语音的长度，finally 一定切回。"""
-    item = find_item(w, cls, name)
+    item = find_item(w, cls, name, fp)
     secs = I.voice_duration_sec(name) or 10
     if item is None:
         _err("列表里找不到这条语音")
@@ -460,7 +472,7 @@ def transcribe_by_playing(h, w, cls, name):
             audio_mode.switch("normal")
 
 
-def transcribe(h, w, cls, name):
+def transcribe(h, w, cls, name, fp=""):
     """听懂一条语音条：先「转文字」，再放一遍录下来。都不行返回 None（LAST_ERROR 里有原因）。"""
     global LAST_ERROR
     LAST_ERROR = None
@@ -470,12 +482,12 @@ def transcribe(h, w, cls, name):
         if tx:
             return tx                         # 读到时微信就已经转好了
         try:
-            tx = transcribe_via_wechat(h, w, cls, name)
+            tx = transcribe_via_wechat(h, w, cls, name, fp=fp)
         except Exception as e:
             log("转文字出错", type(e).__name__)
         if tx:
             return tx
         log("「转文字」没拿到，改放一遍录下来")
-        return transcribe_by_playing(h, ui.auto.ControlFromHandle(h), cls, name)
+        return transcribe_by_playing(h, ui.auto.ControlFromHandle(h), cls, name, fp)
     finally:
         ui.set_busy(False)

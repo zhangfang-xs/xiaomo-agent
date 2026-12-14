@@ -212,7 +212,7 @@ def _new_at_bottom(i, start, prev_visible, at_bottom, items):
 
 def new_inbound(prev_visible, items, done_voices=(), prev_sigs=(), recent_out=(), at_bottom=None,
                 out_files=(), is_outbound=None):
-    """返回 (新来信列表, 本轮先别记成已见的签名)。来信是 ("text", 文字) / ("voice", 类名, 文字) / ("media", 类名, 文字, 信息)。
+    """返回 (新来信列表, 本轮先别记成已见的签名)。来信是 ("text", 文字) / ("voice", 类名, 文字, 指纹) / ("media", 类名, 文字, 信息)。
     is_outbound(name)：发出账里有没有这条（memory.is_outbound_text），别的程序经本机微信发的不当来信。"""
     if not items:
         return [], []
@@ -224,8 +224,9 @@ def new_inbound(prev_visible, items, done_voices=(), prev_sigs=(), recent_out=()
             continue
         pos_new = _new_at_bottom(i, start, prev_visible, at_bottom, items)
         if is_voice_item(item):
-            if pos_new and voice_fingerprint(items, i) not in done:
-                out.append(("voice", item[0], item[1]))
+            fp = voice_fingerprint(items, i)
+            if pos_new and fp not in done:
+                out.append(("voice", item[0], item[1], fp))
         elif is_text_item(item):
             if is_recent_own(item[1], recent_out):
                 continue

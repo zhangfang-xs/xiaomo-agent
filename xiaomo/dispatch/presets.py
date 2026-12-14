@@ -17,6 +17,8 @@ PRESETS = {
         "command": ["claude", "-p", "--output-format", "json", "--permission-mode", "acceptEdits",
                     "--allowedTools", "Read", "Glob", "Grep", "WebSearch", "WebFetch"],
         "prompt": "stdin", "result": "claude-json",
+        # 语音转写常把 Claude 听成 cloud、克劳德（真机测试：微信转写成「让cloud帮我查一下」）
+        "aliases": ["claude", "cloud", "克劳德", "克劳"],
         "rule": "只能在当前工作文件夹（{workdir}）里新建或修改文件；别处的文件只读不改。不装软件、不改系统设置、不发消息或邮件、不删任何东西。",
     },
     # Codex：工作文件夹可写的沙盒。Windows 上沙盒有时会拦住后台命令，那就换 codex-full（见下）
@@ -32,8 +34,8 @@ PRESETS = {
                     "-C", "{workdir}", "-o", "{out_file}", "-"],
         "prompt": "stdin", "result": "file",
         "rule": ("你有这台电脑的完全权限（没有沙盒）。只做这件事需要的操作；新文件默认写在当前工作文件夹（{workdir}）。"
-                 "没明确要求的，不要删除或覆盖文件（要删的列出来让主人定）、不装或卸软件、不改系统设置和注册表、"
-                 "不结束别的程序、不发消息或邮件、不碰密码和密钥。拿不准会不会出事的，先不做，写清楚让主人决定。"),
+                 "没明确要求的，不要删除或覆盖文件（要删的列出来让{owner}定）、不装或卸软件、不改系统设置和注册表、"
+                 "不结束别的程序、不发消息或邮件、不碰密码和密钥。拿不准会不会出事的，先不做，写清楚让{owner}决定。"),
     },
 }
 

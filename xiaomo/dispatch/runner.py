@@ -107,7 +107,7 @@ PREAMBLE = (
 
 def build_prompt(job, rule):
     p = PREAMBLE.format(owner=config.owner_name(), me=config.assistant_name(), tz=config.get("time", "label") or "本地时间",
-                        rule=rule.format(workdir=job["workdir"]), task=job["task"])
+                        rule=rule.format(workdir=job["workdir"], owner=config.owner_name()), task=job["task"])
     extra = (job.get("prompt") or "").strip()
     if extra and J._norm(extra) != J._norm(job["task"]):
         p += "\n%s按%s的意思写的说明：\n%s\n" % (config.assistant_name(), config.owner_name(), extra)
