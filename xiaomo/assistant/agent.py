@@ -108,6 +108,14 @@ def build_messages(mode="text"):
     return msgs
 
 
+LABEL_RE = re.compile(r"^(?:\s*【(?:语音条|语音转写|电话|系统记录)】)+")
+
+
+def clean_reply(text):
+    """去掉模型照抄的开头标签（「【语音条】」这类是给它看的记号，不是要说的话）。"""
+    return LABEL_RE.sub("", text or "").strip()
+
+
 def reply_to(text, log=print):
     """主人说了 text（已写进会话记忆之后调）。-> 要回的一句。模型连不上时返回保守的一句，不抛异常。"""
     if memory.is_reset_command(text):
@@ -117,4 +125,4 @@ def reply_to(text, log=print):
     except Exception as e:
         log("模型调用失败", type(e).__name__, str(e)[:160])
         return "文字这边暂时连不上对话模型，请稍后再发一次。"
-    return out.strip() or "我这边没生成出回复，请再发一次。"
+    return clean_reply(out) or "我这边没生成出回复，请再发一次。"

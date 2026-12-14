@@ -127,7 +127,9 @@ def agents_prompt():
     owner = config.owner_name()
     return ("\n【能派活的智能体】%s。%s说「让某某……」「叫某某……」「交给某某……」时，某某和这里的名字或别名对得上"
             "（大小写不论；语音转写可能把名字听错，读音相近也算），就调用 dispatch_task 交给它办，"
-            "不要自己回答，也不要说做不到。\n" % ("；".join(names), owner))
+            "不要自己回答，也不要说做不到。%s要查网上的信息、要在电脑上办事，却没说交给谁、你自己又没有能办的工具时，"
+            "不要只回「查不到」：问一句要不要交给名单里的某一位（说出名字），%s答应了再派。\n"
+            % ("；".join(names), owner, owner, owner))
 
 
 def facts_prompt(limit=40):

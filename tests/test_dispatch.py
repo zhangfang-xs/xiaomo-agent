@@ -84,6 +84,16 @@ class RegistryPresetTests(Base):
         self.assertIn("dispatch_task", text)
         self.assertIn(text, agent.build_messages("text")[0]["content"])
         self.assertIn("cloud", realtime.instructions())
+        self.assertIn("问一句要不要交给", text, "没点名、自己又办不了时要问，不是只说查不到")
+
+    def test_reply_labels_not_copied(self):
+        """真机测试抓到：回复开头越积越多「【语音条】【语音条】……」。"""
+        from xiaomo.assistant import agent
+        memory.append("assistant", "记住了。", "voice")
+        msgs = memory.recent_messages("text")
+        self.assertNotIn("【语音条】", msgs[-1]["content"], "自己的语音回复不加标签给模型看")
+        self.assertEqual(agent.clean_reply("【语音条】【语音条】查不到。"), "查不到。")
+        self.assertEqual(agent.clean_reply("好的【电话】里说过"), "好的【电话】里说过", "只去开头的")
 
     def test_full_access_rule_uses_owner_name(self):
         job = {"workdir": "W", "task": "整理"}

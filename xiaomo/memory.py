@@ -417,8 +417,9 @@ def _for_model(x):
     kind = x.get("kind") or ""
     if kind == "voice" and role == "owner" and not text.startswith("【语音转写】"):
         text = "【语音转写】" + text
-    elif kind == "voice" and role != "owner":
+    elif kind == "voice" and role == "local":
         text = "【语音条】" + text
+    # 助理自己用语音回的不加「【语音条】」：模型会照抄，回复越积越多（真机测试：「【语音条】【语音条】……」）
     elif kind == "call" and role != "system":
         text = "【电话】" + text
     if role == "owner":
