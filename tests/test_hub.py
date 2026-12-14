@@ -146,5 +146,19 @@ class HubServerTests(unittest.TestCase):
         self.assertEqual(server.sender_label({}), "通讯枢纽（通知等）")
 
 
+
+class QueueIdTests(unittest.TestCase):
+    def test_ids_unique_within_a_second(self):
+        """真机测试：同一秒排进来的文字和附件都叫 Q…_0。"""
+        ids = []
+        try:
+            for _ in range(3):
+                ids.append(server.enqueue("text", {"text": "x", "patient": True}))
+        finally:
+            while not server.JOBS.empty():
+                server.JOBS.get_nowait()
+        self.assertEqual(len(set(ids)), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

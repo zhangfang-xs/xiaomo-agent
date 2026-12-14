@@ -211,6 +211,14 @@ class WatcherTests(Base):
         rec = memory.outbound_records(hours=1)[-1]
         self.assertEqual((rec["kind"], rec["bubble"]), ("voice", '语音2"秒'))
 
+    def test_long_reply_to_voice_goes_as_text(self):
+        """真机测试：主人发语音，模型回了一大段（还是转述 Claude 的结果），念出来是好几分钟的语音条。"""
+        self.heard['语音4"秒未播放'] = "图画好了吗"
+        agent.post = FakeModel("好。" * 120)
+        watcher.process(self.first_seen(), self.history + [(V, '语音4"秒未播放')])
+        self.assertEqual(self.voiced, [])
+        self.assertEqual(len(self.sent), 1)
+
     def test_voice_reply_mode_text(self):
         config.load().setdefault("voice", {})["reply"] = "text"
         try:

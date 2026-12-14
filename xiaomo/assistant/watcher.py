@@ -194,6 +194,9 @@ def transcribe(h, w, cls, name, fp=""):
     return tx
 
 
+VOICE_REPLY_MAX = 150        # 语音回复最多这么多字，再长就发文字
+
+
 def reply_as_voice(owner_used_voice):
     mode = (config.get("voice", "reply") or "auto").lower()
     return mode == "voice" or (mode == "auto" and owner_used_voice)
@@ -213,7 +216,7 @@ def handle_text(text, h, w, st):
     else:
         memory.append("owner", text, kind)
         reply = reply_to(text)
-    as_voice = reply_as_voice(kind == "voice")
+    as_voice = reply_as_voice(kind == "voice") and len(reply) <= VOICE_REPLY_MAX   # 太长的念出来是好几分钟的语音条，改发文字
     if send_reply(h, w, reply, as_voice=as_voice):
         if memory.is_reset_command(text.replace(VOICE_PREFIX, "")):
             memory.append("owner", text, kind)

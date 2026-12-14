@@ -280,10 +280,15 @@ def run_action(kind, payload):
         mark_hub_send()
 
 
+_SEQ = 0
+
+
 def enqueue(kind, payload):
     if JOBS.qsize() >= JOB_MAX and not (payload or {}).get("patient"):
         return None
-    job = {"id": "Q" + config.now().strftime("%Y%m%d_%H%M%S") + "_%d" % JOBS.qsize(), "kind": kind, "payload": payload}
+    global _SEQ
+    _SEQ += 1                     # 同一秒排进来几件也要分得开（以前用队列长度，取走一件后会重号）
+    job = {"id": "Q" + config.now().strftime("%Y%m%d_%H%M%S") + "_%d" % _SEQ, "kind": kind, "payload": payload}
     JOBS.put(job)
     log("已排队", job["id"], kind)
     return job["id"]

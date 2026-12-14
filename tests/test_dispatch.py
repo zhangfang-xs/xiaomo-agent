@@ -99,6 +99,15 @@ class RegistryPresetTests(Base):
         self.assertNotIn("【语音条】", msgs[-1]["content"], "自己的语音回复不加标签给模型看")
         self.assertEqual(agent.clean_reply("【语音条】【语音条】查不到。"), "查不到。")
         self.assertEqual(agent.clean_reply("好的【电话】里说过"), "好的【电话】里说过", "只去开头的")
+        self.assertEqual(agent.clean_reply("【这条不是你说的：通讯枢纽（Claude请发）用这台电脑的微信发给老板，老板在聊天页上看得到】"
+                                           "【Claude 办完了】画图"), "【Claude 办完了】画图", "内部记号不念出来")
+        self.assertIn("不要转述", agent.prompt())
+
+    def test_dispatch_reply_hides_ticket_for_owner(self):
+        cli("甲", "stdout")
+        out = J.submit("甲", "整理发票")
+        self.assertTrue(out.startswith("已交给 甲。"))
+        self.assertIn("不用报", out, "编号留给模型，回复老板时不念")
 
     def test_full_access_rule_uses_owner_name(self):
         job = {"workdir": "W", "task": "整理"}
@@ -185,6 +194,30 @@ class RunnerCliTests(Base):
         self.assertTrue(got[0][1][0].endswith("电路图.png"))
         self.assertIn("附件 1 个", self.sent[0][1])
         self.assertIn("要发的文件", runner.build_prompt(job, "r"), "提示词告诉它往哪放")
+
+    def test_svg_sent_as_png(self):
+        """真机测试：Claude 只能做 SVG，手机微信打不开；发之前画成 PNG，只发 PNG。"""
+        import tempfile as _tf
+        d = _tf.mkdtemp(prefix="xm_svg_test_")
+        sd = os.path.join(d, runner.SEND_DIR)
+        os.makedirs(sd)
+        with open(os.path.join(sd, "图.svg"), "w", encoding="utf-8") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"></svg>')
+        saved = runner.SVG_TO_PNG
+        runner.SVG_TO_PNG = lambda svg, png: open(png, "wb").write(b"PNG") > 0
+        try:
+            send, skipped = runner.outgoing_files(d)
+        finally:
+            runner.SVG_TO_PNG = saved
+        self.assertEqual([os.path.basename(x) for x in send], ["图.png"])
+        runner.SVG_TO_PNG = lambda svg, png: False            # 画不出来：照原样发 SVG
+        try:
+            os.remove(os.path.join(sd, "图.png"))
+            send, _ = runner.outgoing_files(d)
+        finally:
+            runner.SVG_TO_PNG = saved
+        self.assertEqual([os.path.basename(x) for x in send], ["图.svg"])
+        self.assertEqual(runner._svg_size(os.path.join(sd, "图.svg")), (300, 200))
 
     def test_no_files_nothing_sent(self):
         called = []

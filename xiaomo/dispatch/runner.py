@@ -17,8 +17,10 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -33,6 +35,7 @@ SEND = None          # 测试换成假的：SEND(text, sender) -> (ok, 说明)
 CALL = None          # 测试换成假的：CALL(topic, text) -> (ok, 说明)
 POST = None          # 测试换成假的：POST(url, body, headers) -> (http 状态, dict)
 SEND_FILES = None    # 测试换成假的：SEND_FILES(paths, sender) -> (ok, 说明)
+SVG_TO_PNG = None    # 测试换成假的：SVG_TO_PNG(svg路径, png路径) -> 成功没有
 SEND_DIR = "要发的文件"   # 工作文件夹里的这个子文件夹：里面的文件办完后经微信发给主人
 FILES_MAX, FILE_MB_MAX = 5, 20
 
@@ -105,7 +108,8 @@ PREAMBLE = (
     "3. 最后一段是给{owner}的结果，会原样发到{owner}的微信：简短、纯文字、不用 Markdown 表格；"
     "做了什么、结论是什么、写了或改了哪些文件（写全路径）。没办成就说清原因。\n"
     "4. 要发给{owner}的图片、文档（比如画好的图、做好的表），存进 {send_dir}，办完会自动经微信发过去"
-    "（最多 {files_max} 个、每个不超过 {file_mb} MB；手机上要能直接打开，图片用 PNG 或 JPG）。别的文件留在工作文件夹里。\n\n"
+    "（最多 {files_max} 个、每个不超过 {file_mb} MB；手机上要能直接打开，图片用 PNG 或 JPG；只能做 SVG 也行，"
+    "发之前会自动转成 PNG）。别的文件留在工作文件夹里。\n\n"
     "要办的事：{task}\n"
 )
 
@@ -300,16 +304,75 @@ def place_call(topic, text):
     return outbound.spawn(text, topic, src="交办回电"), "已开始拨号"
 
 
+def _browser():
+    """找 Edge／Chrome（Windows 10/11 自带 Edge）。用来把 SVG 画成 PNG：手机微信打不开 SVG（真机测试）。"""
+    for p in (r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+              r"%ProgramFiles%\Google\Chrome\Application\chrome.exe", r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"):
+        p = os.path.expandvars(p)
+        if os.path.isfile(p):
+            return p
+    return shutil.which("msedge") or shutil.which("chrome")
+
+
+def _svg_size(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            head = f.read(4000)
+    except OSError:
+        return 1200, 900
+    w = re.search(r'<svg[^>]*?\swidth="([\d.]+)', head)
+    h = re.search(r'<svg[^>]*?\sheight="([\d.]+)', head)
+    if not (w and h):
+        vb = re.search(r'viewBox="[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"', head)
+        w, h = (vb.group(1), vb.group(2)) if vb else ("1200", "900")
+    else:
+        w, h = w.group(1), h.group(1)
+    clamp = lambda v: max(200, min(4000, int(float(v))))
+    return clamp(w), clamp(h)
+
+
+def svg_to_png(svg, png):
+    """用无头浏览器把 SVG 画成 PNG。画不出来返回 False（调用方就照原样发 SVG）。"""
+    if SVG_TO_PNG:
+        return SVG_TO_PNG(svg, png)
+    b = _browser()
+    if not b:
+        return False
+    import pathlib
+    w, h = _svg_size(svg)
+    with tempfile.TemporaryDirectory(prefix="xm_svg_") as tmp:
+        out = os.path.join(tmp, "out.png")          # 先画到纯英文路径，再挪过去
+        try:
+            subprocess.run([b, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+                            "--no-default-browser-check", "--user-data-dir=" + os.path.join(tmp, "prof"),
+                            "--window-size=%d,%d" % (w, h), "--screenshot=" + out, pathlib.Path(svg).resolve().as_uri()],
+                           capture_output=True, timeout=90, creationflags=0x08000000 if os.name == "nt" else 0)
+        except Exception:
+            return False
+        if not (os.path.isfile(out) and os.path.getsize(out) > 0):
+            return False
+        shutil.move(out, png)
+    return True
+
+
 def outgoing_files(workdir):
     """工作文件夹里「要发的文件」下的文件 -> (要发的, 没发的文件名)。太多、太大的不发，告诉主人在哪。"""
     d = os.path.join(workdir, SEND_DIR)
     if not os.path.isdir(d):
         return [], []
+    for f in sorted(os.listdir(d)):                  # SVG 先画成 PNG：手机微信打不开 SVG
+        p = os.path.join(d, f)
+        png = os.path.splitext(p)[0] + ".png"
+        if f.lower().endswith(".svg") and not os.path.exists(png):
+            if svg_to_png(p, png):
+                log("已把", f, "画成 PNG")
     send, skipped = [], []
     for f in sorted(os.listdir(d)):
         p = os.path.join(d, f)
         if not os.path.isfile(p):
             continue
+        if f.lower().endswith(".svg") and os.path.exists(os.path.splitext(p)[0] + ".png"):
+            continue                                  # 有 PNG 了就只发 PNG
         if len(send) >= FILES_MAX or os.path.getsize(p) > FILE_MB_MAX * 1024 * 1024:
             skipped.append(f)
         else:

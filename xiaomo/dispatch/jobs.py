@@ -106,6 +106,11 @@ def _new_id(agent):
     return jid
 
 
+def _ticket_note(jid):
+    # 编号留给模型和查状态用；主人说过不用每次报编号（12-14 真机测试时提的）
+    return "（编号 %s：回复%s时不用报，问起再说）" % (jid, config.owner_name())
+
+
 def submit(to, task, prompt="", callback=False, via=""):
     """交办入口。-> 给主人的话（见文件开头的口径）。"""
     task = (task or "").strip()
@@ -131,9 +136,9 @@ def submit(to, task, prompt="", callback=False, via=""):
     try:
         (SPAWN or spawn)(name)
     except Exception as e:
-        return "已交给 %s（编号 %s），但后台没能马上开始（%s），下次有交办时会接着办。" % (name, jid, type(e).__name__)
-    return "已交给 %s，编号 %s。它在后台办，办完会在微信里发结果%s。" % (
-        name, jid, "，再打电话告诉%s" % config.owner_name() if callback else "")
+        return "已交给 %s，但后台没能马上开始（%s），下次有交办时会接着办。%s" % (name, type(e).__name__, _ticket_note(jid))
+    return "已交给 %s。它在后台办，办完会在微信里发结果%s。%s" % (
+        name, "，再打电话告诉%s" % config.owner_name() if callback else "", _ticket_note(jid))
 
 
 def spawn(agent_name):
