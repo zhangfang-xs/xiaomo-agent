@@ -59,13 +59,17 @@ CLAIMS = [
     # 「【某某 办完了】」只能是派活程序办完后发来的；模型自己写就是替智能体编结果
     # （真机测试抓到：派出去 12 秒就回「【Claude 办完了】SVG 已转成 PNG……」）
     (re.compile(r"【[^】]{1,40}(?:办完了|辦完了|没办成|沒辦成)】"), (), "办完（那是智能体办完后才会发来的）"),
+    # 光说「正在查／我这就去办」却什么工具都没调：这一轮结束就没人再管了（真机测试：问「Claude 在忙什么」只回「正在查。」）
+    (re.compile(r"^(?:好的?[，,。]?\s*)?(?:正在|我(?:这就|这|马上|现在)?(?:去|帮你)|马上(?:去)?|稍等|等我)(?:查|看|问|办|处理|找|确认)"),
+     ("*",), "查（只说了正在查，没真去查）"),
 ]
 
 
 def unbacked_claim(content, used_names):
     """回复里说「已经…」了、这一轮却没调过对应工具 -> 说的是哪件事（「交出去」等）；没有返回 None。"""
     for rx, need, what in CLAIMS:
-        if rx.search(content or "") and not any(n in used_names for n in need):
+        backed = bool(used_names) if need == ("*",) else any(n in used_names for n in need)
+        if rx.search((content or "").strip()) and not backed:
             return what
     return None
 
@@ -96,6 +100,8 @@ def chat(messages, rounds=4, log=print):
             if fake or claim:
                 if claim and claim.startswith("办完"):
                     return "交出去的事还在办，办完它会直接把结果发给你。", used
+                if claim and claim.startswith("查（"):
+                    return "这个我刚才没真去查，你再问我一次吧。", used
                 return "刚才那件我其实还没%s（没调到工具），请再说一次。" % (claim or "办成"), used
             return content, used
         msgs.append({"role": "assistant", "content": content, "tool_calls": calls})

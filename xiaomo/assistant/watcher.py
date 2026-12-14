@@ -364,6 +364,11 @@ def main():
                     log("打不开「%s」会话，60 秒内不再抢前台" % ui.target())
                     continue
                 last_open_fail = 0.0
+            from ..wechat import reader as _reader
+            if _reader.jump_to_new(h, w, log=log):           # 新消息在屏幕下面：先滚到底再读
+                h, w, items, tit = read_items(open_if_needed=False)
+                if tit != ui.target() or not items:
+                    continue
             if not baseline:
                 save_seen(remember_visible(st, items, mark_all=True))
                 baseline = True

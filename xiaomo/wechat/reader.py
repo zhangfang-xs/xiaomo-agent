@@ -41,6 +41,31 @@ def read_items(open_if_needed=False, log=print):
         return h, w, None, tit
 
 
+def jump_to_new(h, w, log=print):
+    """聊天页没滚到底、下面有「N条新消息」时点一下，让新消息出现在列表里（微信只把画出来的消息给程序看）。
+    点了返回 True。真机测试：长消息把聊天页顶上去以后，主人发的语音条在屏幕下面，文字监视看不到、不回。"""
+    try:
+        btn = w.ButtonControl(searchDepth=25, ClassName=N.UNREAD_BAR_CLASS)
+        if not btn.Exists(0, 0.2):
+            return False
+    except Exception:
+        return False
+    snap = ui.window_snapshot(h)
+    try:
+        if not ui.focus(h):
+            return False
+        ok = ui.click_ctrl(btn, h)
+        log("下面有新消息（%s），点了一下滚到底" % (btn.Name or ""), "成功" if ok else "没点上")
+        import time
+        time.sleep(0.8)
+        return bool(ok)
+    except Exception as e:
+        log("点「新消息」出错", type(e).__name__)
+        return False
+    finally:
+        ui.put_back(snap, h)
+
+
 def restore_window(h, iconic):
     try:
         ui.untop(h)

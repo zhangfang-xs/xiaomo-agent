@@ -179,4 +179,5 @@ register("dispatch_task",
              "prompt": {"type": "string", "description": "给对方的详细说明：要做到什么程度、有哪些限制、结果怎么交"},
              "callback": {"type": "boolean", "description": "主人要求办完打电话告知时为 true"}},
           "required": ["to", "task"]}, _dispatch)
-register("task_status", "主人问交代的事办得怎么样了时调用。", {"type": "object", "properties": {}}, _task_status)
+register("task_status", "主人问交代的事办得怎么样了、某个智能体在忙什么、结果出来没有时调用。", {"type": "object", "properties": {}},
+         _task_status)

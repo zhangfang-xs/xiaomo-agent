@@ -18,6 +18,7 @@ SESSION_ITEM_PREFIX = "session_item_"
 
 # 聊天消息列表、输入框
 MESSAGE_LIST_AID = "chat_message_list"
+UNREAD_BAR_CLASS = "mmui::UnreadBarView"   # 聊天页没滚到底、下面有新消息时出现的「N条新消息」按钮
 INPUT_AID = "chat_input_field"
 
 # 「发送」按钮

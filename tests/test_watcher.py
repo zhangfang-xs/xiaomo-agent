@@ -113,6 +113,17 @@ class AgentTests(Base):
         self.assertEqual(agent.unbacked_claim("【Claude 办完了】x", {"dispatch_task"}), "办完（那是智能体办完后才会发来的）",
                          "就算这一轮真派过活，也不能自己写结果")
 
+    def test_empty_promise_needs_a_tool(self):
+        """真机测试：问「Claude 在忙什么」只回「正在查。」，什么都没调，之后也没人再管。"""
+        self.assertTrue(agent.unbacked_claim("正在查。", set()))
+        self.assertTrue(agent.unbacked_claim("好的，我这就去查", set()))
+        self.assertIsNone(agent.unbacked_claim("正在查。", {"task_status"}))
+        self.assertIsNone(agent.unbacked_claim("Claude 现在没有在办的事。", set()))
+        agent.post = model = FakeModel("正在查。", {"content": "", "tool_calls": [
+            {"id": "1", "function": {"name": "task_status", "arguments": "{}"}}]}, "它手上没事，交代的都办完了。")
+        self.assertEqual(agent.reply_to("Claude 在忙什么"), "它手上没事，交代的都办完了。")
+        self.assertEqual(len(model.bodies), 3)
+
     def test_unbacked_claim_patterns(self):
         self.assertEqual(agent.unbacked_claim("已交给Claude，编号J20261214_203328_claude", set()), "交出去")
         self.assertIsNone(agent.unbacked_claim("已交给Claude", {"dispatch_task"}))
