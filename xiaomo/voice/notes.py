@@ -175,14 +175,15 @@ def hold_and_play(btn, h, pcm):
 
 
 def confirm_sent(h, before):
-    """松开后：列表里出现新语音条才算发出；出现录音预览就点「发送语音」再等。"""
+    """松开后：列表里出现新语音条才算发出（返回它在列表里的名字，例如「语音3"秒」）；出现录音预览就点「发送语音」再等。"""
     deadline, clicked = time.time() + 12, False
     while time.time() < deadline:
         time.sleep(0.35)
         w = ui.auto.ControlFromHandle(h)
         new = ui.new_since(before, ui.msg_tail(w, 12))
-        if any(I.is_voice_item(x) for x in new):
-            return True
+        for x in new:
+            if I.is_voice_item(x):
+                return x[1] or True
         if not clicked and has_preview(w):
             s = w.Control(searchDepth=25, Name=N.VOICE_PREVIEW_SEND)
             if s.Exists(0.4, 0.1) and ui.click_ctrl(s, h):
@@ -234,10 +235,11 @@ def send_voice(h, w, text, sender=None, manage_busy=True):
             return False
         if not hold_and_play(btn, h, pcm):
             return False
-        if not confirm_sent(h, before):
+        bubble = confirm_sent(h, before)
+        if not bubble:
             _err("按完以后列表里没看到新语音条")
             return False
-        ui.record_sent(text, "voice", sender=sender)
+        ui.record_sent(text, "voice", sender=sender, bubble=bubble if isinstance(bubble, str) else "")
         return True
     finally:
         if switched:

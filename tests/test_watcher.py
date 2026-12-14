@@ -189,6 +189,28 @@ class WatcherTests(Base):
         self.assertEqual((turns[0]["kind"], turns[1]["kind"]), ("voice", "voice"))
         self.assertTrue(st.get("voice_replied"), "下一次查看要把自己发的语音条记成已处理")
 
+    def test_owner_voice_while_assistant_sends_is_answered(self):
+        """真机测试抓到：助理正在发结果时主人发来语音条，恢复后「这段时间的都不回」把它吞了。
+        现在只把发出账里记着的、助理自己发的那条语音记成已处理，主人的照常回。"""
+        import time as _t
+        st = self.first_seen()
+        memory.record_outbound("天气结果", kind="voice", sender="Claude", bubble='语音3"秒')
+        items = self.history + [(V, '语音5"秒未播放'), (V, '语音3"秒')]
+        st = watcher.mark_own_voices(st, items, _t.time() - 60)
+        self.heard['语音5"秒未播放'] = "在吗"
+        self.heard['语音3"秒'] = "不该被当成主人说的"
+        agent.post = model = FakeModel("在。")
+        watcher.process(st, items)
+        self.assertEqual(self.voiced, ["在。"], "主人的语音照常回，而且只回一次")
+        last = model.bodies[0]["messages"][-1]["content"]
+        self.assertIn("在吗", last)
+        self.assertNotIn("不该被当成主人说的", last)
+
+    def test_voice_bubble_name_recorded(self):
+        memory.record_outbound("好的", kind="voice", sender="assistant", bubble='语音2"秒')
+        rec = memory.outbound_records(hours=1)[-1]
+        self.assertEqual((rec["kind"], rec["bubble"]), ("voice", '语音2"秒'))
+
     def test_voice_reply_mode_text(self):
         config.load().setdefault("voice", {})["reply"] = "text"
         try:

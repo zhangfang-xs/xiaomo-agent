@@ -57,7 +57,7 @@ def instructions():
     extra = (config.get("call", "prompt") or "").strip()
     facts = ""
     try:
-        facts = tools.facts_prompt()
+        facts = tools.facts_prompt() + tools.agents_prompt()
     except Exception:
         pass
     return base + (("\n" + extra) if extra else "") + (facts or "") + memory.format_system("call")

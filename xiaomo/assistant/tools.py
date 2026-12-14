@@ -110,6 +110,26 @@ def _call_owner(text="", topic=""):
     return outbound.tool_call_owner(text, topic)
 
 
+def agents_prompt():
+    """登记过的智能体名单（含别名）放进提示词。不然主人说「让 cloud 查天气」时，模型不知道 cloud 是谁，
+    自己答一句「查不到」就完了（真机测试抓到）。没登记任何智能体时返回空。"""
+    try:
+        from ..hub import registry as reg
+        agents = reg.load_agents()["agents"]
+    except Exception:
+        return ""
+    if not agents:
+        return ""
+    names = []
+    for a in agents:
+        als = [x for x in reg.aliases_of(a) if reg.lookup_key(x) != reg.lookup_key(a.get("name"))]
+        names.append(a.get("name", "") + ("（也叫：%s）" % "、".join(als) if als else ""))
+    owner = config.owner_name()
+    return ("\n【能派活的智能体】%s。%s说「让某某……」「叫某某……」「交给某某……」时，某某和这里的名字或别名对得上"
+            "（大小写不论；语音转写可能把名字听错，读音相近也算），就调用 dispatch_task 交给它办，"
+            "不要自己回答，也不要说做不到。\n" % ("；".join(names), owner))
+
+
 def facts_prompt(limit=40):
     facts = load_facts()[-limit:]
     if not facts:

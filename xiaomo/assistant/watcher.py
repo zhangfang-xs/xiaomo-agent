@@ -101,6 +101,31 @@ def remember_visible(st, items, voices=(), mark_all=False):
     return st
 
 
+def mark_own_voices(st, items, since_ts):
+    """把 since_ts 以后助理自己发出的语音条（发出账里记了它在列表里的名字）记成已处理。
+    别的都不碰：主人在这段时间发来的文字、语音条留给下一轮照常回（真机测试抓到：助理正在发结果时
+    主人发来的语音条，被「这段时间的都不回」吞掉了）。"""
+    heads = [I.voice_stable_sig("", r.get("bubble") or "") for r in memory.outbound_records(hours=2)
+             if r.get("kind") == "voice" and r.get("bubble") and float(r.get("ts") or 0) >= since_ts - 2]
+    if not heads or not items:
+        return st
+    done = [s for s in (st.get("done_voices") or []) if "||" in s]
+    start = I.new_start_index(st.get("visible") or [], items) if st.get("visible") else None
+    taken = set()
+    for head in heads:
+        for i in range(len(items) - 1, -1, -1):          # 从最新的往前找同名的、还没记过的
+            it = items[i]
+            if (start is not None and i < start) or not I.is_voice_item(it) or i in taken:
+                continue
+            fp = I.voice_fingerprint(items, i)
+            if I.voice_stable_sig("", it[1]) == head and fp not in done:
+                done.append(fp)
+                taken.add(i)
+                break
+    st["done_voices"] = done[-100:]
+    return st
+
+
 def note_own(st, text):
     outs = list(st.get("recent_outbounds") or [])
     outs.append((text or "").strip())
@@ -196,7 +221,7 @@ def handle_text(text, h, w, st):
         memory.maybe_compact(blocking=False)
         note_own(st, reply)
         if as_voice:
-            st["voice_replied"] = True       # 自己发的语音条也会出现在列表里：下一次查看时整屏语音记成已处理
+            st["voice_replied"] = True       # 留给测试看；自己发的语音条按发出账里的名字认出（mark_own_voices）
         return True
     return False
 
@@ -269,19 +294,21 @@ def main():
         st = remember_visible(st, items, mark_all=True)
         save_seen(st)
         log("已把当前可见的 %d 条记成历史，不回" % len(items))
-    last_busy, last_open_fail, errors = None, 0.0, []
+    last_busy, last_open_fail, errors, pause_start = None, 0.0, [], time.time()
     while True:
         time.sleep(POLL)
         try:
             reason = busy_reason()
             if reason or last_busy:
                 if reason != last_busy:
-                    log("暂停收发：" + reason if reason else "恢复收发（此前：%s），这段时间的消息不回" % last_busy)
+                    log("暂停收发：" + reason if reason else "恢复收发（此前：%s），先认出自己这段时间发的，主人的照常回" % last_busy)
+                if reason and not last_busy:
+                    pause_start = time.time()
+                if not reason:                        # 刚恢复：只把自己这段时间发的语音条记成已处理
+                    _, _, items, tit = read_items(open_if_needed=False)
+                    if items and tit == ui.target():
+                        save_seen(mark_own_voices(load_seen(), items, pause_start))
                 last_busy = reason
-                _, _, items, tit = read_items(open_if_needed=False)
-                if items and tit == ui.target():
-                    st = remember_visible(load_seen(), items, mark_all=True)
-                    save_seen(st)
                 continue
             st = load_seen()
             h, w, items, tit = read_items(open_if_needed=False)
@@ -299,11 +326,14 @@ def main():
                 baseline = True
                 log("已把当前可见的 %d 条记成历史，不回" % len(items))
                 continue
+            t_round = time.time()
             st = process(st, items, h, w, at_bottom(w))
+            st.pop("voice_replied", None)
             _, _, items2, tit2 = read_items(open_if_needed=False)
             if items2 and tit2 == ui.target():
-                st["visible"] = [[c, n] for c, n in items2]
-                st = remember_visible(st, items2, mark_all=bool(st.pop("voice_replied", False)))
+                # 不把回复时新出现的整屏记成已见：自己的文字回复靠发出账认出，自己的语音条在这里记掉，
+                # 主人在回复那几十秒里又发来的，下一轮照常回
+                st = mark_own_voices(st, items2, t_round)
             save_seen(st)
         except Exception as e:
             log("本轮出错，已跳过：", type(e).__name__, str(e)[:120], traceback.format_exc()[-300:].replace("\n", " | "))

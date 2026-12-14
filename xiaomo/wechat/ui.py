@@ -54,11 +54,11 @@ def log(*a):
     print(config.now().strftime("%H:%M:%S"), "[微信]", *a, flush=True)
 
 
-def record_sent(text="", kind="text", files=None, sender=None):
-    """发成功以后记发出账。记账失败只写日志，不影响发送结果。"""
+def record_sent(text="", kind="text", files=None, sender=None, bubble=""):
+    """发成功以后记发出账（语音条连同它在列表里的名字 bubble）。记账失败只写日志，不影响发送结果。"""
     try:
         from .. import memory
-        memory.record_outbound(text, kind=kind, sender=sender or SENDER, files=files)
+        memory.record_outbound(text, kind=kind, sender=sender or SENDER, files=files, bubble=bubble)
     except Exception as e:
         log("记发出账失败（消息已发出）", type(e).__name__)
 

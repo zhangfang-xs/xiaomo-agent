@@ -294,7 +294,7 @@ def fingerprint(text):
 ASSISTANT_SENDER = "assistant"
 
 
-def record_outbound(text, kind="text", sender="", files=None):
+def record_outbound(text, kind="text", sender="", files=None, bubble=""):
     """经本机微信发给主人的文字／文件／语音条记账。
     sender == "assistant"：文字监视自己的回复（它自己写会话），这里只记账；
     sender 以 "assistant:" 开头（例如 "assistant:call"，打电话程序）：记成助理说的；
@@ -313,6 +313,8 @@ def record_outbound(text, kind="text", sender="", files=None):
             rec.update(fingerprint(text))
         if names:
             rec["files"] = names[:20]
+        if bubble:
+            rec["bubble"] = str(bubble)[:40]     # 语音条在列表里的名字（例如「语音3"秒」），文字监视据此认出是自己发的
         with _xlock():
             os.makedirs(os.path.dirname(_outbox()), exist_ok=True)
             with open(_outbox(), "a", encoding="utf-8") as f:

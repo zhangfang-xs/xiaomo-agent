@@ -103,7 +103,7 @@ def chat(messages, rounds=4, log=print):
 
 def build_messages(mode="text"):
     msgs = [{"role": "system", "content": prompt() + " 现在是" + tools.get_time() + "。"
-             + tools.facts_prompt() + memory.format_system(mode)}]
+             + tools.facts_prompt() + tools.agents_prompt() + memory.format_system(mode)}]
     msgs += memory.recent_messages(mode)
     return msgs
 

@@ -72,6 +72,19 @@ class RegistryPresetTests(Base):
             self.assertEqual((reg.find_agent(said) or {}).get("name"), "Claude", said)
         self.assertIsNone(reg.find_agent("Codex"))
 
+    def test_agents_roster_in_prompts(self):
+        """真机测试抓到：主人说「让 cloud 查天气」，模型不知道 cloud 是谁，自己答「查不到」。名单要进提示词。"""
+        from xiaomo.assistant import agent, tools
+        from xiaomo.call import realtime
+        self.assertEqual(tools.agents_prompt(), "", "没登记就不写")
+        reg.upsert_agent("Claude", "cli", preset="claude-code")
+        text = tools.agents_prompt()
+        self.assertIn("Claude（也叫：", text)
+        self.assertIn("cloud", text)
+        self.assertIn("dispatch_task", text)
+        self.assertIn(text, agent.build_messages("text")[0]["content"])
+        self.assertIn("cloud", realtime.instructions())
+
     def test_full_access_rule_uses_owner_name(self):
         job = {"workdir": "W", "task": "整理"}
         text = runner.build_prompt(job, presets.PRESETS["codex-full"]["rule"])
