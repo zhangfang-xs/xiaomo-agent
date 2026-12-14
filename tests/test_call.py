@@ -352,5 +352,33 @@ class HubAndToolTests(unittest.TestCase):
         self.assertEqual(len(self.spawned), 1)
 
 
+
+class RingingBusyTests(unittest.TestCase):
+    """真机测试：电话响铃那几秒（还没接通、没写 in_call.flag），文字监视去开主人会话、抢微信。"""
+
+    def setUp(self):
+        _env.clean_state()
+
+    def test_ringing_counts_as_busy(self):
+        from xiaomo.assistant import watcher
+        from xiaomo.hub import server
+        from xiaomo.call import state as S
+        self.assertIsNone(watcher.busy_reason())
+        S.set_status("ringing")
+        self.assertEqual(watcher.busy_reason(), "call_ringing")
+        self.assertIn("电话", server.busy_reason())
+        S.set_status(None)
+        self.assertIsNone(watcher.busy_reason())
+
+    def test_stale_status_ignored(self):
+        """通话监视没在跑时，很久以前的状态不算。"""
+        import json
+        import time
+        from xiaomo.assistant import watcher
+        with open(_env.config.state_path("call_status.json"), "w", encoding="utf-8") as f:
+            json.dump({"state": "ringing", "t": time.time() - 3600}, f)
+        self.assertIsNone(watcher.busy_reason())
+
+
 if __name__ == "__main__":
     unittest.main()

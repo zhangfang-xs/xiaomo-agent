@@ -86,6 +86,9 @@ def busy_reason(for_call=False):
     """现在不能动微信的原因；可以动返回 None。"""
     if os.path.exists(config.state_path("in_call.flag")):
         return "正在通话中，不能发微信或重拨"
+    from ..call import state as call_state
+    if call_state.call_window():
+        return "微信正有电话进来或在通话，等一会再发"
     p = config.state_path("wx_busy.flag")
     try:
         if os.path.exists(p) and time.time() - os.path.getmtime(p) < BUSY_SECS:

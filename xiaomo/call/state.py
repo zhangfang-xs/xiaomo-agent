@@ -73,6 +73,18 @@ def set_status(st, **extra):
     put_flag("call_status.json", dict(extra, state=st, t=time.time()))
 
 
+def call_window(max_age=10):
+    """通话监视最近 max_age 秒里看到通话窗口（响铃、接通……）就返回那个状态，没有返回 None。
+    in_call.flag 要接通才写；响铃那几秒文字监视、枢纽也不能去抢微信（真机测试：响铃时文字监视去开会话）。"""
+    s = status()
+    try:
+        if s.get("state") and time.time() - float(s.get("t") or 0) < max_age:
+            return s["state"]
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
 def status():
     try:
         with open(path("call_status.json"), encoding="utf-8") as f:

@@ -70,6 +70,9 @@ def busy_reason():
     """现在不该回消息的原因，没有返回 None。"""
     if os.path.exists(config.state_path("in_call.flag")):
         return "in_call"
+    from ..call import state as call_state
+    if call_state.call_window():
+        return "call_" + call_state.call_window()
     for name, secs, why in (("wx_hub_sent.flag", HUB_SETTLE, "hub_sent"), ("wx_busy.flag", BUSY_SECS, "wx_busy")):
         p = config.state_path(name)
         try:
