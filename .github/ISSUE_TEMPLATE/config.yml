@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/zhangfang-xs/xiaomo-agent/security/advisories/new
+    about: 漏洞请私下报告，别发公开 issue

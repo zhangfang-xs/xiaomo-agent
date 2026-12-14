@@ -1,0 +1,4 @@
+# 开发和 CI 用：在 requirements.txt 之外再装这些
+-r requirements.txt
+ruff>=0.6
+coverage>=7.4

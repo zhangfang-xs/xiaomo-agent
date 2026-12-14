@@ -1,0 +1,12 @@
+# 只放工具配置。小茉不打包成库，直接 clone 下来跑（见 README）。
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["reference", "开发记录", "state"]
+
+[tool.ruff.lint]
+# 只查真毛病：语法错、没定义的名字、没用的 import 等（pyflakes），不管排版风格
+select = ["E9", "F"]
+
+[tool.coverage.run]
+source = ["xiaomo"]

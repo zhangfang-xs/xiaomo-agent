@@ -1,0 +1,23 @@
+# 本机参考资料和开发笔记，不进仓库
+/reference/
+/开发记录/
+
+# 密钥、个人配置和运行状态
+.env
+config.toml
+state/
+*.log
+hub_token.txt
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# 工具
+.superpowers/
+.claude/
+.coverage
+htmlcov/
+.ruff_cache/

@@ -1,0 +1,213 @@
+# -*- coding: utf-8 -*-
+"""文字监视和回复：假模型、假界面，不连微信、不调大模型。"""
+import json
+import os
+import unittest
+
+import _env
+from xiaomo import config, memory
+from xiaomo.assistant import agent, tools, watcher
+
+T = "mmui::ChatTextItemView"
+V = "mmui::ChatVoiceItemView"
+B = "mmui::ChatBubbleItemView"
+
+
+class FakeModel:
+    """按顺序吐出预先写好的回复；记下每次收到的消息。"""
+
+    def __init__(self, *replies):
+        self.replies, self.bodies = list(replies), []
+
+    def __call__(self, body, timeout=60):
+        self.bodies.append(body)
+        r = self.replies.pop(0)
+        if isinstance(r, dict):
+            return {"choices": [{"message": r}]}
+        return {"choices": [{"message": {"content": r}}]}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        _env.clean_state()
+        self.sent, self.voiced, self.heard = [], [], {}
+        self.saved = (watcher.send_reply, agent.post, watcher.transcribe)
+        watcher.send_reply = self.fake_send
+        watcher.transcribe = lambda h, w, cls, name: self.heard.get(name)
+
+    def fake_send(self, h, w, text, as_voice=False):
+        (self.voiced if as_voice else self.sent).append(text)
+        return True
+
+    def tearDown(self):
+        watcher.send_reply, agent.post, watcher.transcribe = self.saved
+
+
+class AgentTests(Base):
+    def test_plain_reply_uses_memory_and_names(self):
+        agent.post = model = FakeModel("下午三点。")
+        memory.append("owner", "明天几点开会？")
+        self.assertEqual(agent.reply_to("明天几点开会？"), "下午三点。")
+        sys_prompt = model.bodies[0]["messages"][0]["content"]
+        self.assertIn("阿茉", sys_prompt)
+        self.assertIn("老板", sys_prompt)
+        self.assertEqual(model.bodies[0]["messages"][-1], {"role": "user", "content": "明天几点开会？"})
+
+    def test_tool_call_then_answer(self):
+        agent.post = FakeModel({"content": "", "tool_calls": [{"id": "1", "function": {"name": "remember",
+                                "arguments": json.dumps({"text": "老板不吃香菜"}, ensure_ascii=False)}}]},
+                               "好，记住了。")
+        self.assertEqual(agent.reply_to("记住我不吃香菜"), "好，记住了。")
+        self.assertEqual([f["text"] for f in tools.load_facts()], ["老板不吃香菜"])
+        self.assertIn("老板不吃香菜", tools.facts_prompt())
+
+    def test_fake_call_nudged_once(self):
+        agent.post = model = FakeModel("【get_time】已调用", {"content": "", "tool_calls": [
+            {"id": "1", "function": {"name": "get_time", "arguments": "{}"}}]}, "现在下午两点。")
+        self.assertEqual(agent.reply_to("几点了"), "现在下午两点。")
+        self.assertEqual(len(model.bodies), 3)
+
+    def test_fake_call_twice_admits_failure(self):
+        agent.post = FakeModel("已调用 get_time", "已调用 get_time")
+        self.assertIn("没办成", agent.reply_to("几点了"))
+
+    def test_model_down_safe_reply(self):
+        def down(body, timeout=60):
+            raise agent.ModelError("没有配置")
+        agent.post = down
+        self.assertIn("连不上", agent.reply_to("在吗"))
+
+    def test_secret_not_remembered(self):
+        self.assertIn("不记", tools.remember("我的银行卡密码是 123456"))
+        self.assertEqual(tools.load_facts(), [])
+
+    def test_bad_tool_args(self):
+        self.assertIn("不是合法 JSON", tools.call("remember", "{oops")[0])
+        self.assertIn("没有这个工具", tools.call("nope", "{}")[0])
+
+
+class WatcherTests(Base):
+    history = [(T, "早上好"), (T, "早，今天有什么安排？")]
+
+    def first_seen(self):
+        return watcher.remember_visible({}, list(self.history), mark_all=True)
+
+    def test_new_message_replied_and_recorded(self):
+        agent.post = FakeModel("今天晴，22 度。")
+        st = watcher.process(self.first_seen(), self.history + [(T, "帮我看下天气")])
+        self.assertEqual(self.sent, ["今天晴，22 度。"])
+        turns = [(t["role"], t["text"]) for t in memory.load()["turns"]]
+        self.assertEqual(turns, [("owner", "帮我看下天气"), ("assistant", "今天晴，22 度。")])
+        self.assertIn("今天晴，22 度。", st["recent_outbounds"])
+
+    def test_history_not_replied(self):
+        agent.post = FakeModel()
+        watcher.process(self.first_seen(), list(self.history))
+        self.assertEqual(self.sent, [])
+
+    def test_own_reply_not_answered_again(self):
+        agent.post = FakeModel("今天晴，22 度。")
+        st = watcher.process(self.first_seen(), self.history + [(T, "帮我看下天气")])
+        items = self.history + [(T, "帮我看下天气"), (T, "今天晴，22 度。")]
+        watcher.process(st, items)
+        self.assertEqual(self.sent, ["今天晴，22 度。"], "自己回的那句出现在聊天页上，不能当成主人又说了一句")
+
+    def test_other_program_message_not_answered(self):
+        notice = "提醒：明天 9 点有个会，地点在三楼会议室，记得带上周报和预算表。"
+        memory.record_outbound(notice, sender="通知程序")
+        agent.post = FakeModel()
+        watcher.process(self.first_seen(), self.history + [(T, notice)])
+        self.assertEqual(self.sent, [])
+
+    def test_failed_send_not_answered(self):
+        agent.post = FakeModel()
+        watcher.process(self.first_seen(), self.history + [(T, "发送失败 日程提醒：明天截止")])
+        self.assertEqual(self.sent, [], "本机没发出去的消息不是主人的话（曾因此循环派活）")
+
+    def test_media_recorded_not_replied(self):
+        agent.post = FakeModel()
+        watcher.process(self.first_seen(), self.history + [(B, "文件\n预算表.xlsx\n43.8K")])
+        self.assertEqual(self.sent, [])
+        self.assertEqual(memory.load()["turns"][-1]["text"], "[发来文件：预算表.xlsx]")
+
+    def test_voice_unheard_says_so_once(self):
+        agent.post = FakeModel()
+        st = watcher.process(self.first_seen(), self.history + [(V, '语音3"秒未播放')])
+        self.assertEqual(self.sent, [watcher.VOICE_UNHEARD], "听不清就照实说，不瞎猜")
+        self.assertEqual(memory.load()["turns"][0]["text"], "[发来语音条 1 条，没听清]")
+        watcher.process(st, self.history + [(V, '语音3"秒已播放')])
+        self.assertEqual(len(self.sent), 1, "同一条语音点开以后不能再回一次")
+
+    def test_voice_heard_replied_by_voice(self):
+        self.heard['语音4"秒未播放'] = "明天提醒我交房租"
+        agent.post = model = FakeModel("好，明天早上提醒你。")
+        st = watcher.process(self.first_seen(), self.history + [(V, '语音4"秒未播放')])
+        self.assertEqual(self.voiced, ["好，明天早上提醒你。"], "主人发语音就用语音回")
+        self.assertEqual(self.sent, [])
+        self.assertIn("明天提醒我交房租", model.bodies[0]["messages"][-1]["content"])
+        turns = memory.load()["turns"]
+        self.assertEqual((turns[0]["kind"], turns[1]["kind"]), ("voice", "voice"))
+        self.assertTrue(st.get("voice_replied"), "下一次查看要把自己发的语音条记成已处理")
+
+    def test_voice_reply_mode_text(self):
+        config.load().setdefault("voice", {})["reply"] = "text"
+        try:
+            self.heard['语音2"秒未播放'] = "在吗"
+            agent.post = FakeModel("在。")
+            watcher.process(self.first_seen(), self.history + [(V, '语音2"秒未播放')])
+            self.assertEqual((self.sent, self.voiced), (["在。"], []))
+        finally:
+            config.load()["voice"].pop("reply", None)
+
+    def test_text_and_voice_merged(self):
+        self.heard['语音2"秒未播放'] = "还有牛奶"
+        agent.post = model = FakeModel("记下了。")
+        watcher.process(self.first_seen(), self.history + [(T, "帮我记一下买面包"), (V, '语音2"秒未播放')])
+        self.assertEqual(len(self.sent) + len(self.voiced), 1, "一轮只回一次")
+        last = model.bodies[0]["messages"][-1]["content"]
+        self.assertIn("买面包", last)
+        self.assertIn("还有牛奶", last)
+
+    def test_own_voice_reply_marked_done(self):
+        items = self.history + [(V, '语音4"秒未播放'), (V, '语音5"秒')]
+        st = watcher.remember_visible({"voice_replied": True}, items, mark_all=True)
+        incoming, _ = watcher.I.new_inbound(items, items, st["done_voices"])
+        self.assertEqual(incoming, [])
+
+    def test_reset_command(self):
+        memory.append("owner", "以前聊的")
+        agent.post = FakeModel()
+        watcher.process(self.first_seen(), self.history + [(T, "我们从头聊吧")])
+        self.assertIn("清掉了", self.sent[0])
+        self.assertEqual([t["text"] for t in memory.load()["turns"]], ["我们从头聊吧", self.sent[0]])
+
+    def test_two_messages_merged_one_reply(self):
+        agent.post = model = FakeModel("好的。")
+        watcher.process(self.first_seen(), self.history + [(T, "帮我记一下"), (T, "明天买牛奶")])
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(model.bodies[0]["messages"][-1]["content"], "帮我记一下 明天买牛奶", "会话记忆里换行折成空格")
+
+    def test_send_failure_not_recorded_as_said(self):
+        agent.post = FakeModel("今天晴。")
+        watcher.send_reply = lambda h, w, text, as_voice=False: False
+        watcher.process(self.first_seen(), self.history + [(T, "天气怎么样")])
+        self.assertEqual([t["role"] for t in memory.load()["turns"]], ["owner"], "没发出去的回复不能记成说过")
+
+    def test_busy_flags(self):
+        self.assertIsNone(watcher.busy_reason())
+        with open(config.state_path("in_call.flag"), "w") as f:
+            f.write("1")
+        self.assertEqual(watcher.busy_reason(), "in_call")
+        os.remove(config.state_path("in_call.flag"))
+        with open(config.state_path("wx_hub_sent.flag"), "w") as f:
+            f.write("1")
+        self.assertEqual(watcher.busy_reason(), "hub_sent")
+
+    def test_seen_state_roundtrip(self):
+        st = self.first_seen()
+        watcher.save_seen(st)
+        self.assertEqual(watcher.load_seen()["visible"], [list(x) for x in self.history])
+
+
+if __name__ == "__main__":
+    unittest.main()

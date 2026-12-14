@@ -1,0 +1,67 @@
+# 小茉（xiaomo-agent）配置示例：复制成 config.toml 再改。密钥不要写在这里，写进 .env（见 .env.example）。
+
+[owner]
+name = "主人"          # 助理怎么称呼你
+chat_title = "主人"    # 助理专用微信号里，你这个联系人的备注名（就是会话标题，必须一模一样）
+
+[assistant]
+name = "小茉"          # 助理的名字
+
+[time]
+zone = "Asia/Shanghai"
+label = "北京时间"
+
+[paths]
+state = "state"        # 会话记忆、日志、令牌放这里（相对本目录，也可写绝对路径）。别把它传到网上。
+
+[hub]
+host = "127.0.0.1"     # 只许本机
+port = 8766
+
+[models]
+text = "qwen-plus"
+text_url = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+
+[memory]
+text_budget = 12000
+call_budget = 2500
+keep_raw = 40
+max_turns = 2000
+
+[wechat]
+# 关挡路弹窗时绝不碰的程序（exe 名或窗口标题里的字），按你电脑上的情况加
+protected_apps = []
+
+[voice]
+# 语音条（阶段 2a）。需要 .env 里的 DASHSCOPE_API_KEY 和 Voicemeeter（虚拟声卡，免费版就行）。
+reply = "auto"         # auto＝主人发语音就用语音回；text＝总用文字；voice＝总用语音
+voice = "longanlingxin"  # 朗读音色（百炼实时模型的音色名）
+realtime_model = "qwen3.8-omni-flash-realtime"
+asr_model = "qwen3-asr-flash"
+
+[audio]
+# 设备名「包含」即可。先运行 scripts\audio_mode.ps1 -Mode list 看你电脑上的名字。
+call_render = "Voicemeeter Input"        # 通话／录音时微信的声音放到这里
+call_capture = "Voicemeeter Out B2"      # 通话／发语音条时微信从这里收音
+assistant_out = "Voicemeeter AUX Input"  # 助理的声音写到这里（Voicemeeter 里把 AUX 送到 B2）
+assistant_in = "Voicemeeter Out B1"      # 助理从这里听微信的声音（Voicemeeter 里把 Input 送到 B1）
+normal_render = ""     # 平时用的扬声器／耳机；留空＝恢复切之前的默认设备
+normal_capture = ""    # 平时用的麦克风；留空同上
+
+[call]
+# 微信实时语音电话（阶段 2b）。要先跑 python -m xiaomo.call.watcher 和 python -m xiaomo.call.realtime。
+auto_answer = true     # 主人打来的语音电话自动接（别人打来的、视频电话不接）
+# voice = "longanlingxin"                      # 电话里的音色；不写就用 [voice] 的
+# realtime_model = "qwen3.8-omni-flash-realtime"
+asr_model = "gummy-realtime-v1"  # 电话里把主人的话转成文字（记进会话）
+vad_threshold = 0.65   # 判断开口说话的灵敏度；环境吵就调高
+vad_silence_ms = 900   # 停顿多久算说完
+prompt = ""            # 想给电话里的助理加的要求（一两句话）
+
+[dispatch]
+# 派活（阶段 3）。智能体用 python -m xiaomo.hub.client register 登记，例如：
+#   register --name Claude --type cli --preset claude-code --alias 克劳德
+#   register --name Codex --type cli --preset codex         （codex-full＝完全权限，没有沙盒，自己掂量）
+#   register --name 报表机器人 --type http --endpoint http://127.0.0.1:9000/task
+timeout_minutes = 20   # 一件活最多办这么久，超时就停
+work_root = ""         # 每件活的工作文件夹放哪；留空＝state\work

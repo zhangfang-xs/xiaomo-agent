@@ -1,0 +1,103 @@
+# Xiaomo (xiaomo-agent)
+
+[![CI](https://github.com/zhangfang-xs/xiaomo-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/zhangfang-xs/xiaomo-agent/actions/workflows/ci.yml)
+
+[中文](README.md)
+
+A voice/text assistant for **WeChat desktop on Windows**. It uses a **dedicated WeChat account** to message you, send voice notes and files, take and place WeChat voice calls, and hand tasks to other agents (Claude, Codex, or your own services), reporting the results back in WeChat.
+
+> ⚠️ **For learning and research only.** This project drives a personal WeChat client through UI automation, which may violate WeChat's terms of service and can get the account restricted or banned. Use a dedicated account, message only yourself, and judge the risk for yourself. No detection-evasion features are provided.
+
+Code comments, prompts and the other docs are in Chinese; this page covers setup and usage.
+
+## Status (work in progress)
+
+| Feature | Status |
+|---|---|
+| Send text, files and images to the owner; pick the right window when several WeChat clients are open | ✅ Stage 1 |
+| Conversation memory across text, voice and calls; recognises messages sent by other local programs; rolling summary | ✅ Stage 1 |
+| Local HTTP hub so other programs can ask the assistant to send messages; queues while busy, never interrupts a call | ✅ Stage 1 |
+| Read the chat and reply with an LLM (tools: time, remember/forget); ignores history and the assistant's own messages | ✅ Stage 1b |
+| Send and receive voice notes (WeChat "convert to text", then play-and-transcribe, otherwise say it was not heard); replies by voice when the owner speaks | ✅ Stage 2a (checked on real WeChat) |
+| Real-time WeChat voice calls (Alibaba Cloud Model Studio, Qwen Omni): auto-answer the owner's voice calls, call the owner to deliver a message, use tools during the call, hang up after goodbye | ✅ Stage 2b (checked on real WeChat) |
+| Dispatch tasks to other agents (presets for local Claude Code / Codex CLIs, or any HTTP endpoint), report results in WeChat, optional call-back | ✅ Stage 3 (checked for real) |
+
+## Requirements
+
+- Windows 10/11, Python 3.11+
+- WeChat 4.x desktop, signed in with a dedicated assistant account that has you as a contact (with a remark name)
+- Alibaba Cloud Model Studio (DashScope) API key
+- [Voicemeeter](https://vb-audio.com/Voicemeeter/) (free virtual audio mixer) for voice notes and calls
+
+## Install
+
+```powershell
+git clone https://github.com/zhangfang-xs/xiaomo-agent.git
+cd xiaomo-agent
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+copy config.example.toml config.toml   # set owner.chat_title to your remark name in the assistant account
+copy .env.example .env                 # fill in DASHSCOPE_API_KEY
+```
+
+## Start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1           # hub, text watcher, call watcher, realtime voice session
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Status   # what is running
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Stop     # stop everything and restore the audio devices
+```
+
+Text only, no calls: `-Parts hub,text`. Each program runs at most once, so starting twice is harmless. Logs go to `state\logs\`. The dispatch runner starts by itself when a task is dispatched.
+
+Runtime state (memory, logs, token) lives in `state\` and contains chat content — **do not upload it**.
+
+## Commands
+
+```powershell
+python -m xiaomo.wechat.ui --dry                        # only open your chat, to check it is found
+python -m xiaomo.wechat.ui --text-only --msg "test"     # send one text message
+python -m xiaomo.hub.client text "hello" --from my-script
+python -m xiaomo.hub.client voice "meeting moved to 3pm" --from calendar
+python -m xiaomo.call.outbound --text "meeting moved to 4pm"   # call the owner and say this
+python -m xiaomo.hub.client register --name Claude --type cli --preset claude-code
+python -m xiaomo.hub.client dispatch --to Claude --task "turn the invoices in Downloads into a spreadsheet"
+```
+
+## Voice notes and calls
+
+1. Install Voicemeeter (the standard edition is enough) and reboot.
+2. In Voicemeeter, route **AUX Input** to **B2** and **Voicemeeter Input** to **B1**.
+3. Run `powershell -ExecutionPolicy Bypass -File scripts\audio_mode.ps1 -Mode list` to see your device names; adjust `[audio]` in `config.toml` if they differ.
+
+The system default audio devices are switched to Voicemeeter only while a voice note is being sent or played, or a call is active, and are always switched back. If a program is killed mid-way, run `scripts\audio_mode.ps1 -Mode normal -StateFile state\audio_before.json`.
+
+Only the owner's voice calls are auto-answered (not video calls, not other people); `call.auto_answer = false` turns this off.
+
+## Dispatching tasks
+
+Register agents first (the registry starts empty):
+- **Local CLI**: `--preset claude-code` (edits only its own work folder, read-only elsewhere), `--preset codex` (sandboxed, can write its work folder), `--preset codex-full` (**full access, no sandbox** — only if you understand the consequences), or `--command '["mytool", "{workdir}"]'`.
+- **HTTP**: `--type http --endpoint ...`. The endpoint receives `{"id","task","prompt","from","reply_url","reply_token"}` and either answers `{"ok": true, "result": "..."}` right away, or returns 202 and later POSTs the result to `reply_url` with the per-task `reply_token`.
+
+The assistant only says a task was handed over when it really was; the same task is not sent twice while pending, and at most 6 tasks go out in 10 minutes. Results come back in WeChat (full text in `state\work\<id>\结果.md`), with an optional call-back.
+
+## Docs (Chinese)
+
+[Architecture](docs/架构.md) · [FAQ / troubleshooting](docs/常见问题.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+UI element names live in `xiaomo/wechat/ui_names.py`, so a WeChat update usually means editing that one file.
+
+## Tests
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Tests run in a temporary folder and never touch WeChat, the network, real agents or audio devices. One test scans every file that would be committed for personal information. CI runs them on Windows with Python 3.11–3.13.
+
+## License
+
+[MIT](LICENSE) © 2026 zhangfang-xs

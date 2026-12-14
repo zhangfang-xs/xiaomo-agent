@@ -1,0 +1,10 @@
+# 阶段 1（微信收发、会话记忆、通讯枢纽）。Python 3.11 以上，Windows 10/11。
+uiautomation>=2.0.29
+comtypes>=1.5
+pywin32>=306
+psutil>=5.9
+tzdata>=2024.1     # Windows 没有自带时区库，没有它北京时间算不出来
+# 阶段 2a：语音条（合成／识别走百炼，声音走 Voicemeeter）
+websockets>=12
+numpy>=1.24
+sounddevice>=0.4.6
