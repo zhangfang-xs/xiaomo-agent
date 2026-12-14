@@ -31,6 +31,7 @@ max_turns = 2000
 [wechat]
 # 关挡路弹窗时绝不碰的程序（exe 名或窗口标题里的字），按你电脑上的情况加
 protected_apps = []
+minimize_after = "always"   # 小茉动完微信以后：always＝一律缩回去（助理号平时没人看）；auto＝你正开着用的就不缩；never＝不管
 
 [voice]
 # 语音条（阶段 2a）。需要 .env 里的 DASHSCOPE_API_KEY 和 Voicemeeter（虚拟声卡，免费版就行）。

@@ -48,6 +48,8 @@ class WechatPureTests(unittest.TestCase):
 
         saved_u, saved_untop = ui.u, ui.untop
         ui.untop = lambda h: calls.append(("untop", h))
+        conf = _env.config.load().setdefault("wechat", {})
+        conf["minimize_after"] = "auto"
         try:
             for fg, iconic, want_min in ((5, False, False), (9, False, True), (5, True, True)):
                 calls.clear()
@@ -56,8 +58,18 @@ class WechatPureTests(unittest.TestCase):
                 ui.put_back(snap, 5)
                 self.assertEqual(("show", 5, 6) in calls, want_min, (fg, iconic))
                 self.assertIn(("untop", 5), calls)
+            conf["minimize_after"] = "always"            # 默认：助理号一律缩回去，哪怕动之前它在最前面
+            calls.clear()
+            ui.u = FakeU(5, False)
+            ui.put_back(ui.window_snapshot(5), 5)
+            self.assertIn(("show", 5, 6), calls)
+            conf["minimize_after"] = "never"
+            calls.clear()
+            ui.put_back(ui.window_snapshot(5), 5)
+            self.assertNotIn(("show", 5, 6), calls)
         finally:
             ui.u, ui.untop = saved_u, saved_untop
+            conf.pop("minimize_after", None)
 
     def test_failed_send_marker(self):
         self.assertTrue(self.ui.is_failed_send("发送失败 候选等你确认"))

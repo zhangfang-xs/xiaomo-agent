@@ -181,8 +181,11 @@ def window_snapshot(h=None):
 
 
 def put_back(snap, h=None):
-    """动完以后放回去：主人没在用的（原来最小化或在别的窗口后面）缩回去；在用的只取消置顶。
-    真机测试：回复完、发完派活结果、电话挂了以后，微信一直开在桌面上。"""
+    """动完以后放回去（config.toml 的 [wechat] minimize_after）：
+    always（默认）＝一律缩回去：助理号是小茉专用的，平时没人在电脑上看它；
+    auto＝主人动之前正在用（在最前面、没最小化）的就不缩；never＝只取消置顶。
+    真机测试：回复完、发完派活结果、电话挂了以后，助理的微信一直开在桌面上（电话响铃时微信自己会跳到最前面，
+    auto 会以为主人在用）。"""
     if not snap:
         return
     h = h or snap.get("h")
@@ -192,7 +195,10 @@ def put_back(snap, h=None):
         untop(h)
     except Exception:
         pass
-    if not snap.get("using"):
+    mode = str(config.get("wechat", "minimize_after", "always") or "always").lower()
+    if mode == "never":
+        return
+    if mode == "always" or not snap.get("using"):
         try:
             u.ShowWindow(h, 6)                      # SW_MINIMIZE
         except Exception:
