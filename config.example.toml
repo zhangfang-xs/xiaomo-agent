@@ -66,3 +66,8 @@ prompt = ""            # 想给电话里的助理加的要求（一两句话）
 #   register --name 报表机器人 --type http --endpoint http://127.0.0.1:9000/task
 timeout_minutes = 20   # 一件活最多办这么久，超时就停
 work_root = ""         # 每件活的工作文件夹放哪；留空＝state\work
+
+[mcp]
+# MCP 接口（python -m xiaomo.mcp_server，要先 pip install -r requirements-mcp.txt）：别的 AI 经小茉给你发微信、打电话
+sender = "AI（经 MCP）"   # 记进会话时写是谁请发的
+allow_read = false        # true＝允许接上来的 AI 读你和小茉最近的对话（默认不许）

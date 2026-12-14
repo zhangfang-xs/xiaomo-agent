@@ -19,6 +19,7 @@
 | 发语音条、收语音条（微信「转文字」→ 放一遍录下来转写 → 都不行照实说没听清）；主人发语音就用语音回 | ✅ 阶段 2a（真机验过） |
 | 微信实时语音电话（阿里云百炼 Qwen Omni）：自动接主人的语音来电、主动打给主人讲一段内容、电话里能用工具、说再见后挂断 | ✅ 阶段 2b（真机验过） |
 | 派活给其他智能体（本机命令行 Claude Code／Codex 有预设，或任何 HTTP 接口），办完在微信里回报，可回电 | ✅ 阶段 3（真机验过） |
+| MCP 接口：Claude Code、Codex、Cursor 这些 AI 经小茉给你发微信、发文件、发语音条、打电话 | ✅（真机验过） |
 
 ## 要求
 
@@ -101,6 +102,29 @@ python -m xiaomo.hub.client dispatch --to Claude --task "把下载文件夹里�
 - 每件活有自己的工作文件夹（`state\work\<编号>`），办完把结果发到微信（太长的全文在 `结果.md`），要回电的再打电话；微信没发出去也会记进会话。
 - **发文件**：智能体把要给主人的图片、文档放进工作文件夹里的 `要发的文件`，办完跟着结果经微信发过去（最多 5 个、每个 20 MB 以内）；SVG 会先用 Windows 自带的 Edge 画成 PNG，手机上能直接打开。
 - 问「交代的事怎么样了」「Claude 在忙什么」调 `task_status`。
+
+## MCP 接口
+
+让支持 MCP 的 AI（Claude Code、Codex、Cursor……）经小茉找到你：长任务办完发微信告诉你、出了错要你拿主意就打电话。
+
+```powershell
+<小茉目录>\.venv\Scripts\python -m pip install -r requirements-mcp.txt
+```
+
+在 AI 客户端里登记（`<小茉目录>` 换成你的路径；通讯枢纽要开着）：
+
+- **Claude Code**：`claude mcp add xiaomo -e PYTHONPATH=<小茉目录> -- <小茉目录>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+- **Codex**（`~/.codex/config.toml`）：
+  ```toml
+  [mcp_servers.xiaomo]
+  command = '<小茉目录>\.venv\Scripts\python.exe'
+  args = ["-m", "xiaomo.mcp_server"]
+  env = { PYTHONPATH = '<小茉目录>' }
+  ```
+- **其他客户端**：命令 `python -m xiaomo.mcp_server`（stdio），环境变量 `PYTHONPATH=<小茉目录>`。
+
+工具：`send_text`（发文字）、`send_file`（发图片／文件）、`send_voice`（发语音条）、`call_owner`（打电话让小茉讲给你听）、`status`（小茉忙不忙）、`recent_messages`（读你和小茉最近的对话，**默认不许**，要在 `config.toml` 的 `[mcp]` 里写 `allow_read = true`）。
+都只发给你本人，排队、通话中不打扰这些规矩跟通讯枢纽一样；结果照实说（「已发」「排队」「没发」）。没有派活工具，免得 AI 之间经小茉互相派活。
 
 ## 微信窗口
 

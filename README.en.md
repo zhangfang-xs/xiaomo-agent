@@ -21,6 +21,7 @@ Code comments, prompts and the other docs are in Chinese; this page covers setup
 | Send and receive voice notes (WeChat "convert to text", then play-and-transcribe, otherwise say it was not heard); replies by voice when the owner speaks | ✅ Stage 2a (checked on real WeChat) |
 | Real-time WeChat voice calls (Alibaba Cloud Model Studio, Qwen Omni): auto-answer the owner's voice calls, call the owner to deliver a message, use tools during the call, hang up after goodbye | ✅ Stage 2b (checked on real WeChat) |
 | Dispatch tasks to other agents (presets for local Claude Code / Codex CLIs, or any HTTP endpoint), report results in WeChat, optional call-back | ✅ Stage 3 (checked for real) |
+| MCP server: Claude Code, Codex, Cursor and other AIs can message, send files, voice notes or call you through Xiaomo | ✅ (checked for real) |
 
 ## Requirements
 
@@ -81,6 +82,28 @@ Register agents first (the registry starts empty):
 - **HTTP**: `--type http --endpoint ...`. The endpoint receives `{"id","task","prompt","from","reply_url","reply_token"}` and either answers `{"ok": true, "result": "..."}` right away, or returns 202 and later POSTs the result to `reply_url` with the per-task `reply_token`.
 
 Registered agents and their aliases are listed in the model's prompt; the `claude-code` preset also answers to common speech-to-text slips such as "cloud". The assistant only says a task was handed over when it really was (and does not read out job numbers); if the model claims "handed over", "remembered" or writes an agent's result itself without the matching tool call, the reply is rejected and retried, and otherwise it admits nothing was done. The same task is not sent twice while pending, and at most 6 tasks go out in 10 minutes. Results come back in WeChat (full text in `state\work\<id>\结果.md`), with an optional call-back. Files an agent puts in the job's `要发的文件` folder are sent as WeChat files afterwards (up to 5, 20 MB each); SVG images are first rendered to PNG with the built-in Edge browser, because WeChat on phones cannot open SVG.
+
+## MCP server
+
+Lets MCP-capable AIs (Claude Code, Codex, Cursor…) reach you through Xiaomo — e.g. message you when a long job finishes, or call you when they need a decision.
+
+```powershell
+<xiaomo-dir>\.venv\Scripts\python -m pip install -r requirements-mcp.txt
+```
+
+Register it in your client (replace `<xiaomo-dir>`; the hub must be running):
+
+- **Claude Code**: `claude mcp add xiaomo -e PYTHONPATH=<xiaomo-dir> -- <xiaomo-dir>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+- **Codex** (`~/.codex/config.toml`):
+  ```toml
+  [mcp_servers.xiaomo]
+  command = '<xiaomo-dir>\.venv\Scripts\python.exe'
+  args = ["-m", "xiaomo.mcp_server"]
+  env = { PYTHONPATH = '<xiaomo-dir>' }
+  ```
+- **Other clients**: command `python -m xiaomo.mcp_server` (stdio) with `PYTHONPATH=<xiaomo-dir>`.
+
+Tools: `send_text`, `send_file`, `send_voice`, `call_owner`, `status`, and `recent_messages` (reads your recent chat with Xiaomo — **off by default**, enable with `allow_read = true` under `[mcp]` in `config.toml`). Everything goes only to you and follows the hub's rules (queue while busy, never interrupt a call); results are reported honestly ("sent", "queued", "not sent"). There is no dispatch tool, so AIs cannot bounce tasks to each other through Xiaomo.
 
 ## The WeChat window
 
