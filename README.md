@@ -113,7 +113,8 @@ python -m xiaomo.hub.client dispatch --to Claude --task "把下载文件夹里�
 
 在 AI 客户端里登记（`<小茉目录>` 换成你的路径；通讯枢纽要开着）：
 
-- **Claude Code**：`claude mcp add xiaomo -e PYTHONPATH=<小茉目录> -- <小茉目录>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+- **Claude Code**：`claude mcp add -s user xiaomo -e PYTHONPATH=<小茉目录> -- <小茉目录>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+  （`-s user`＝所有项目都能用；不写的话只在运行这条命令的那个文件夹里能用。登记好用 `claude mcp list` 看到 `✔ Connected` 就是通了）
 - **Codex**（`~/.codex/config.toml`）：
   ```toml
   [mcp_servers.xiaomo]

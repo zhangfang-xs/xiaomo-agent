@@ -93,7 +93,8 @@ Lets MCP-capable AIs (Claude Code, Codex, Cursor…) reach you through Xiaomo �
 
 Register it in your client (replace `<xiaomo-dir>`; the hub must be running):
 
-- **Claude Code**: `claude mcp add xiaomo -e PYTHONPATH=<xiaomo-dir> -- <xiaomo-dir>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+- **Claude Code**: `claude mcp add -s user xiaomo -e PYTHONPATH=<xiaomo-dir> -- <xiaomo-dir>\.venv\Scripts\python.exe -m xiaomo.mcp_server`
+  (`-s user` makes it available in every project; without it, only in the folder where you ran the command. `claude mcp list` should show `✔ Connected`.)
 - **Codex** (`~/.codex/config.toml`):
   ```toml
   [mcp_servers.xiaomo]
