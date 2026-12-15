@@ -11,6 +11,7 @@ GET  /v1/logs?name=assistant.watcher&n=60
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -23,18 +24,29 @@ PREVIEW_MAX = 60
 SAMPLE = "你好，我是{me}。有事在微信里跟我说就行，我会尽快办好。"
 
 
+def chat_status():
+    """文字助理最近一次找没找到主人的会话（state/chat_status.json）；没有记录返回 None。"""
+    try:
+        with open(config.state_path("chat_status.json"), encoding="utf-8") as f:
+            j = json.load(f)
+        return {"ok": bool(j.get("ok")), "title": str(j.get("title") or ""), "at": float(j.get("at") or 0)}
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def _overview():
     return {"ok": True, "values": store.values(), "fields": {"%s.%s" % k: v[2] for k, v in store.FIELDS.items()},
             "models": store.MODELS, "reply_modes": store.REPLY_MODES, "voices": store.voices(),
             "key": store.key_status(), "programs": programs.status(),
-            "config_exists": os.path.exists(config.config_path()), "sample": SAMPLE.format(me=config.assistant_name())}
+            "config_exists": os.path.exists(config.config_path()), "sample": SAMPLE.format(me=config.assistant_name()),
+            "chat": chat_status()}
 
 
 def get(path, query):
     if path == "/v1/settings":
         return 200, _overview()
     if path == "/v1/programs":
-        return 200, {"ok": True, "programs": programs.status()}
+        return 200, {"ok": True, "programs": programs.status(), "chat": chat_status()}
     if path == "/v1/logs":
         name = (query.get("name") or [""])[0]
         try:

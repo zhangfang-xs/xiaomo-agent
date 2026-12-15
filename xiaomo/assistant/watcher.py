@@ -318,6 +318,23 @@ def _handle_incoming(st, texts, voices, media, h, w):
     return st
 
 
+_CHAT_OK = {"v": None}
+
+
+def chat_status(ok, title):
+    """找没找到主人的会话记进 state/chat_status.json（只在变化时写），设置页据此提示「备注名对不上」。"""
+    if _CHAT_OK["v"] == (ok, title):
+        return
+    _CHAT_OK["v"] = (ok, title)
+    try:
+        tmp = config.state_path("chat_status.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ok": ok, "title": title, "at": time.time()}, f, ensure_ascii=False)
+        os.replace(tmp, config.state_path("chat_status.json"))
+    except OSError:
+        pass
+
+
 def main():
     from ..wechat import ui
     os.makedirs(config.state_dir(), exist_ok=True)
@@ -364,8 +381,10 @@ def main():
                 if tit != ui.target() or not items:
                     last_open_fail = time.time()
                     log("打不开「%s」会话，60 秒内不再抢前台" % ui.target())
+                    chat_status(False, ui.target())
                     continue
                 last_open_fail = 0.0
+            chat_status(True, ui.target())
             from ..wechat import reader as _reader
             if not busy_reason() and _reader.jump_to_new(h, w, log=log):   # 新消息在屏幕下面：先滚到底再读
                 h, w, items, tit = read_items(open_if_needed=False)

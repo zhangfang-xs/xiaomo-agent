@@ -285,6 +285,9 @@ class RunnerHelperTests(Base):
         self.assertNotIn("CLAUDECODE", env, "嵌套会话标记要去掉，不然 claude 拒绝启动")
         self.assertEqual(env["PYTHONIOENCODING"], "utf-8")
         self.assertEqual(env["HTTPS_PROXY"], "http://127.0.0.1:1", "已有代理不覆盖")
+        self.assertEqual((env["GIT_TERMINAL_PROMPT"], env["GCM_INTERACTIVE"]), ("0", "never"),
+                         "后台没人看着：git 要登录就直接失败，不弹看不见的框一直等")
+        self.assertEqual(env["DISABLE_AUTOUPDATER"], "1")
 
     def test_agent_lock_is_exclusive(self):
         with runner.agent_lock("甲 乙") as got:

@@ -165,6 +165,36 @@ class ApiTests(TempConfig):
         self.assertEqual(j["text"], "第97行\n第98行\n第99行")
 
 
+class ChatStatusTests(unittest.TestCase):
+    """真机端到端测试：备注名还是默认的「主人」时，文字助理在后台一直打不开会话，设置页上却看不出来。"""
+
+    def setUp(self):
+        _env.clean_state()
+        from xiaomo.assistant import watcher
+        self.w = watcher
+        watcher._CHAT_OK["v"] = None
+
+    def test_written_on_change_and_read_by_api(self):
+        self.assertIsNone(api.chat_status())
+        self.w.chat_status(False, "主人")
+        p = config.state_path("chat_status.json")
+        first = os.path.getmtime(p)
+        os.utime(p, (first - 100, first - 100))
+        self.w.chat_status(False, "主人")
+        self.assertEqual(os.path.getmtime(p), first - 100, "没变化就不重写")
+        c = api.chat_status()
+        self.assertEqual((c["ok"], c["title"]), (False, "主人"))
+        self.w.chat_status(True, "老板（备注）")
+        self.assertEqual(api.chat_status()["title"], "老板（备注）")
+        self.assertIn("chat", api.get("/v1/programs", {})[1])
+
+    def test_page_warns(self):
+        from xiaomo.settings import page
+        html = page.html()
+        self.assertIn("找不到「", html)
+        self.assertIn('rel="icon"', html, "有网页小图标")
+
+
 class ProgramsTests(unittest.TestCase):
     def test_start_skips_running_and_spawns_rest(self):
         saved = programs.running

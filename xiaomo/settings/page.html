@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>小茉 · 微信智能助理</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f7d5b'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' fill='white' font-family='Microsoft YaHei UI,PingFang SC,sans-serif' font-weight='700'%3E%E8%8C%89%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #f5f6f8; --card: #ffffff; --line: #e4e7ec; --text: #1f2328; --muted: #667085;
@@ -84,6 +85,7 @@
     <section>
       <h2>运行状态</h2>
       <p class="hint">小茉由下面几个后台程序组成。设置改完不用重启，下一条消息就按新的来。</p>
+      <div id="chatWarn" class="banner" style="display:none;margin:8px 0"></div>
       <div id="progs"></div>
       <div class="actions">
         <button class="primary" id="btnStart">启动小茉</button>
@@ -215,6 +217,14 @@
       box.appendChild(row);
     });
   }
+  function renderChat(c) {
+    var box = $("chatWarn");
+    var title = state.values["owner.chat_title"];
+    if (c && !c.ok && c.title === title) {
+      box.textContent = "文字助理找不到「" + title + "」这个会话：请确认助理的微信登录着，并且助理微信里你的备注名和下面「备注名」一字不差（改完保存就行，不用重启）。";
+      box.style.display = "block";
+    } else { box.style.display = "none"; }
+  }
   function renderKey(k) {
     var txt = k === "file" ? "已填写（保存在本机 .env）" : k === "env" ? "已填写（来自系统环境变量）" : "还没填";
     $("keyState").textContent = txt;
@@ -271,7 +281,7 @@
     var listed = state.voices.some(function (v) { return v.voice === state.voice; });
     $("f_voice_other").value = listed ? "" : state.voice;
     renderVoices(); showVoiceNow();
-    renderKey(j.key); renderPrograms(j.programs);
+    renderKey(j.key); renderPrograms(j.programs); renderChat(j.chat);
     $("firstRun").style.display = (!j.key || !j.config_exists) ? "block" : "none";
     state.sample = j.sample;
   }
@@ -332,7 +342,7 @@
       setTimeout(refreshPrograms, 3000);
     });
   }
-  function refreshPrograms() { api("GET", "/v1/programs").then(function (j) { if (j.ok) { renderPrograms(j.programs); } }); }
+  function refreshPrograms() { api("GET", "/v1/programs").then(function (j) { if (j.ok) { renderPrograms(j.programs); renderChat(j.chat); } }); }
   $("btnStart").addEventListener("click", function () { programs("start", ["text", "call"]); });
   $("btnStartText").addEventListener("click", function () { programs("start", ["text"]); });
   $("btnStop").addEventListener("click", function () { programs("stop", ["text", "call"]); });

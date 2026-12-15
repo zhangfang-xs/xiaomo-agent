@@ -134,6 +134,12 @@ def clean_env():
         env.pop(k, None)
     env["PYTHONIOENCODING"] = "utf-8"          # 中文 Windows 上 Python 写的智能体默认用 GBK 读写，提示词和结果会乱码
     env["PYTHONUTF8"] = "1"
+    # 后台没人看着：git 要登录就直接失败，别弹看不见的输入框一直等；不在办事时自己升级。
+    # 真机端到端测试：派给 Claude 的活 20 分钟一个字没写就超时（同样的命令事后 36 秒办完），
+    # 那段时间只看到它在同步插件市场——这些等待最可疑，先堵上
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    env.setdefault("GCM_INTERACTIVE", "never")
+    env.setdefault("DISABLE_AUTOUPDATER", "1")
     if not any(k.upper() == "HTTPS_PROXY" for k in env):
         proxy = system_proxy()
         if proxy:
