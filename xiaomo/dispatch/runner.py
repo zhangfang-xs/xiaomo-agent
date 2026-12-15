@@ -417,7 +417,8 @@ def report(job, ok, text, note):
             msg += "\n（还有 %d 个文件太多或太大没发：%s，在 %s）" % (
                 len(skipped), "、".join(skipped[:5]), os.path.join(job["workdir"], SEND_DIR))
     else:
-        msg = "【%s 没办成】%s\n原因：%s（编号 %s）" % (name, job["task"][:40], note, job["id"])
+        # 不带编号：主人说不用报（编号在日志和 jobs.json 里查得到）
+        msg = "【%s 没办成】%s\n原因：%s" % (name, job["task"][:40], note)
     sent, why_ = send_text(msg, name)
     job.update(sent=bool(sent), sent_note=why_)
     if ok and files:

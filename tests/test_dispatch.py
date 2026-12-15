@@ -178,6 +178,7 @@ class RunnerCliTests(Base):
         self.assertEqual(job["status"], "failed")
         self.assertIn("登录", job["note"])
         self.assertIn("【D 没办成】", self.sent[0][1])
+        self.assertNotIn(job["id"], self.sent[0][1], "没办成的消息也不报编号")
 
     def test_files_in_send_dir_are_sent(self):
         """真机测试：主人要 Claude 画电路图发给他——以前只发文字和路径，手机上拿不到图。"""
