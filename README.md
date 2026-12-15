@@ -183,4 +183,4 @@ python -m unittest discover -s tests -p "test_*.py"
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 zhangfang-xs（帳房先生）
+[MIT](LICENSE) © 2026 zhangfang-xs（账房先生）

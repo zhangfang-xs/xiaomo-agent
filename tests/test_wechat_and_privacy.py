@@ -88,7 +88,7 @@ GENERIC = [
     (r"(?<!\d)1[3-9]\d{9}(?!\d)", "手机号"),
     (r"sk-(?!abcdefghijklmnop)[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{12,}|LTAI[0-9A-Za-z]{10,}", "像密钥"),
 ]
-HANDLE = re.compile("[帳账]房\u5148\u751f")      # 作者的开源网名（帳房＋两个字），可以出现
+HANDLE = re.compile("[账賬]房\u5148\u751f")      # 作者的开源网名（账房＋两个字），可以出现
 
 
 def private_words():
