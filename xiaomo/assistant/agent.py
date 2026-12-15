@@ -90,10 +90,18 @@ def unbacked_claim(content, used_names):
 def chat(messages, rounds=4, log=print):
     """-> (回复文字, [(工具名, 结果)…])。模型只写「已调用」没真调用时，提醒它重来一次。"""
     msgs, used, nudged = list(messages), [], False
-    content = ""
+    content, choice = "", "auto"
     for _ in range(rounds + 1):
-        data = post({"model": config.get("models", "text", "qwen-plus"), "messages": msgs,
-                     "tools": tools.schemas(), "tool_choice": "auto", "temperature": 0.4})
+        body = {"model": config.get("models", "text", "qwen-plus"), "messages": msgs,
+                "tools": tools.schemas(), "tool_choice": choice, "temperature": 0.4}
+        try:
+            data = post(body)
+        except Exception:
+            if choice == "auto":
+                raise
+            log("模型服务不认 tool_choice=required，按 auto 重来")
+            data = post(dict(body, tool_choice="auto"))
+        choice = "auto"
         msg = ((data.get("choices") or [{}])[0].get("message") or {})
         calls = msg.get("tool_calls") or []
         content = (msg.get("content") or "").strip()
@@ -111,6 +119,9 @@ def chat(messages, rounds=4, log=print):
                          {"role": "user", "content": "（系统提示，不是%s说的）%s请现在真正调用需要的工具，拿到结果再回答；"
                           "如果是以前就办过的，就说以前办过，不要说成刚办的；回复里不要写「已调用」「正在查」。"
                           % (config.owner_name(), hint)}]
+                # 光提醒不够：真机测试里模型照着会话里的旧回执又抄了一遍。重来这一次必须调一个工具
+                # （required 不指定哪个：真是以前办过的，它可以去调 task_status 查，不会重复派活）
+                choice = "required"
                 continue
             if fake or claim:
                 if claim and claim.startswith("办完"):

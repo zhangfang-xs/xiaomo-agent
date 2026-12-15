@@ -260,6 +260,7 @@ class RunnerCliTests(Base):
         self.assertIn(config.owner_name(), p)
         self.assertIn("W", p)
         self.assertIn("细节", p)
+        self.assertIn("WebSearch", p, "告诉 Claude 查资料用哪个工具（真机：它用 curl 下载被拦，超时没办成）")
 
 
 class RunnerHelperTests(Base):

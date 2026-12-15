@@ -136,6 +136,27 @@ class AgentTests(Base):
         agent.post = FakeModel("已交给Claude，编号J20991231_000000_claude。", "已交给Claude，编号J20991231_000000_claude。")
         self.assertIn("还没交出去", agent.reply_to("交了吗"), "编出来的编号照样拦")
 
+    def test_redo_must_call_a_tool(self):
+        """真机测试：模型照抄旧回执说「已交给 Claude」，提醒一次后又抄一遍，事情没交出去。重来那一次必须调工具。"""
+        agent.post = model = FakeModel(
+            "已交给 Claude，编号 J20261215_130219_claude。",
+            {"content": "", "tool_calls": [{"id": "1", "function": {"name": "task_status", "arguments": "{}"}}]},
+            "它手上没有在办的事。")
+        self.assertEqual(agent.reply_to("好的"), "它手上没有在办的事。")
+        self.assertEqual([b["tool_choice"] for b in model.bodies], ["auto", "required", "auto"],
+                         "只有重来那一次强制调工具，拿到结果后放开，不然会一直调工具")
+
+    def test_redo_falls_back_when_required_not_supported(self):
+        class Picky(FakeModel):
+            def __call__(self, body, timeout=60):
+                if body["tool_choice"] == "required":
+                    self.bodies.append(body)
+                    raise RuntimeError("400 tool_choice not supported")
+                return super().__call__(body, timeout)
+        agent.post = model = Picky("已交给 Claude。", "已交给 Claude。")
+        self.assertIn("还没交出去", agent.reply_to("交了吗"), "不认 required 就照旧提醒，最后照实说")
+        self.assertEqual([b["tool_choice"] for b in model.bodies], ["auto", "required", "auto"])
+
     def test_unbacked_claim_patterns(self):
         self.assertEqual(agent.unbacked_claim("已交给Claude，编号J20261214_203328_claude", set()), "交出去")
         self.assertIsNone(agent.unbacked_claim("已交给Claude", {"dispatch_task"}))

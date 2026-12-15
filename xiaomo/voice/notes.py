@@ -5,7 +5,8 @@
     把声音写进 Voicemeeter AUX Input（Voicemeeter 送到 Out B2，微信从那里收音）→ 松开 → 确认列表里出现新语音条 →
     一定切回声卡。合成失败、找不到设备时根本不切声卡。通话中、拨号中一律不动。
 收：按顺序试，都只动微信界面，不读微信的数据库：
-    1. 右键语音条点「转文字」，读微信转好的文字；
+    1. 右键语音条点「转文字」，读微信转好的文字（右键和点菜单都是把消息直接投给窗口，不动真鼠标；
+       微信不认时才改用真鼠标，动完光标放回原处）；
     2. 不行就点一下让它播放，系统默认声卡临时切到 Voicemeeter（不从音箱放出来），从 Out B1 录下，交给百炼识别；
     3. 都不行返回 None，由调用方照实说没听清。
 微信改版后，按钮名改 wechat/ui_names.py。
@@ -233,7 +234,9 @@ def send_voice(h, w, text, sender=None, manage_busy=True):
         if not btn or blocked_reason():
             _err(blocked_reason() or "切声卡后没找到「发语音」按钮")
             return False
-        if not hold_and_play(btn, h, pcm):
+        with ui.keep_cursor():
+            played = hold_and_play(btn, h, pcm)
+        if not played:
             return False
         bubble = confirm_sent(h, before)
         if not bubble:
@@ -319,18 +322,32 @@ def _visible():
     return set(ui.top_windows(lambda x: ui.u.IsWindowVisible(x)))
 
 
+def _new_popups(before, wait):
+    deadline = time.time() + wait
+    while True:
+        pp = [q for q in _visible() if q not in before and "Qt" in ui.tc(q)[0]]
+        if pp or time.time() >= deadline:
+            return pp
+        time.sleep(0.1)
+
+
 def _right_click_at(h, x, y):
-    """在 (x, y) 右键，返回新出现的弹出窗口。"""
+    """在 (x, y) 右键，返回新出现的弹出窗口。先投窗口消息（不动真鼠标），没弹出菜单再用真鼠标（动完放回）。"""
     if not _on_window(h, x, y):
         return []
     before = _visible()
-    ui.u.SetCursorPos(x, y)
-    time.sleep(0.15)
-    ui.u.mouse_event(0x0008, 0, 0, 0, 0)
-    time.sleep(0.05)
-    ui.u.mouse_event(0x0010, 0, 0, 0, 0)
-    time.sleep(0.7)
-    return [q for q in _visible() if q not in before and "Qt" in ui.tc(q)[0]]
+    ui.post_click(h, x, y, right=True)
+    pp = _new_popups(before, 1.5)
+    if pp:
+        return pp
+    log("投递右键没弹出菜单，改用鼠标")
+    with ui.keep_cursor():
+        ui.u.SetCursorPos(x, y)
+        time.sleep(0.15)
+        ui.u.mouse_event(0x0008, 0, 0, 0, 0)
+        time.sleep(0.05)
+        ui.u.mouse_event(0x0010, 0, 0, 0, 0)
+        return _new_popups(before, 0.7)
 
 
 def _close_menu(popups):
@@ -370,6 +387,19 @@ def _menu_item(popups, names):
     return None, None
 
 
+def press_menu_item(ctl, owner, popups, h):
+    """点弹出菜单里的一项：先投窗口消息（不动真鼠标），菜单还开着说明微信没认，再用真鼠标（动完放回）。"""
+    r = ctl.BoundingRectangle
+    ui.post_click(owner, (r.left + r.right) // 2, (r.top + r.bottom) // 2)
+    deadline = time.time() + 0.8
+    while time.time() < deadline:
+        time.sleep(0.1)
+        if not any(ui.u.IsWindowVisible(q) for q in popups):
+            return True
+    log("投递点击后菜单还开着，改用鼠标")
+    return bool(ui.click_ctrl(ctl, owner, fg_ok=h))
+
+
 def _transcript_of(h, cls, name, fp=""):
     kids = _list_kids(ui.auto.ControlFromHandle(h))
     i = locate([(c.ClassName or "", c.Name or "") for c in kids], cls, name, fp)
@@ -407,7 +437,10 @@ def transcribe_via_wechat(h, w, cls, name, timeout=15, fp=""):
         _close_menu(popups)
         _err("右键菜单里没有「转文字」")
         return None
-    ui.click_ctrl(ctl, owner, fg_ok=h)
+    if not press_menu_item(ctl, owner, popups, h):
+        _close_menu(popups)
+        _err("点不到「转文字」")
+        return None
     deadline = time.time() + timeout
     while time.time() < deadline:
         time.sleep(0.6)
@@ -453,10 +486,11 @@ def transcribe_by_playing(h, w, cls, name, fp=""):
         t.start()
         time.sleep(0.3)
         ui.focus(h)
-        ui.u.SetCursorPos(*pt)
-        time.sleep(0.1)
-        ui.u.mouse_event(0x0002, 0, 0, 0, 0)
-        ui.u.mouse_event(0x0004, 0, 0, 0, 0)
+        with ui.keep_cursor():
+            ui.u.SetCursorPos(*pt)
+            time.sleep(0.1)
+            ui.u.mouse_event(0x0002, 0, 0, 0, 0)
+            ui.u.mouse_event(0x0004, 0, 0, 0, 0)
         t.join(secs + 10)
         pcm = box.get("pcm") or b""
         if box.get("err"):

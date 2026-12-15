@@ -8,7 +8,7 @@
   ② 不是助理自己回的那些，以「本机」身份写进会话，助理看到的和主人在聊天页上看到的一样。
 - 写文件有跨进程锁（文字监视、电话、通讯枢纽可能同时写）。
 - 密码、令牌、卡号之类不记。
-- 给模型看近期原文时，程序回执（「已交给…编号…」）标明是回执，免得模型照抄编号。
+- 给模型看近期原文时，旧回复里的交办编号去掉（以前标明「这是回执」，模型连标注一起照抄）。
 
 角色（存盘用固定代号，显示时换成配置里的名字）：
   owner＝主人，assistant＝助理，local＝本机别的程序，system＝系统记录。
@@ -432,8 +432,11 @@ def _for_model(x):
             who, config.owner_name(), config.owner_name(), text)
     if role == "system":
         return "assistant", "【系统记录】" + text
-    if TICKET_RE.search(text) and re.search(r"已交给|已经交给|排队", text):
-        return "assistant", "【这是当时交办成功后工具给的回执；以后要交办必须重新调用工具，不能照抄这句或编号】" + text
+    if TICKET_RE.search(text):
+        # 旧记录里助理回复带着交办编号。以前加一句「这是回执，不能照抄」，真机测试里模型连这句一起照抄
+        # （它把助理的话当成自己说过的）。现在回复本来就不带编号，旧的也把编号去掉，跟现在一样
+        text = re.sub(r"\s*[，,（(]?\s*(?:编号|編號)\s*[:：]?\s*" + TICKET_RE.pattern + r"\s*[）)]?", "", text)
+        text = TICKET_RE.sub("", text).strip()
     return "assistant", text
 
 

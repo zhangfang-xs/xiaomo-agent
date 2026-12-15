@@ -21,3 +21,6 @@ venv/
 .coverage
 htmlcov/
 .ruff_cache/
+
+# uiautomation 库出错时写在当前文件夹的日志
+@AutomationLog.txt

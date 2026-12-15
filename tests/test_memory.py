@@ -62,7 +62,8 @@ class MemoryTests(unittest.TestCase):
         msgs = memory.recent_messages()
         self.assertIn("老板", msgs[0]["content"])
         self.assertIn("不是你说的", msgs[0]["content"])
-        self.assertIn("不能照抄", msgs[1]["content"])
+        self.assertEqual(msgs[1]["content"], "已交给 Codex，办完发你。",
+                         "旧回复里的编号去掉、不加「这是回执」的标注（真机测试：模型连标注一起照抄）")
         system = memory.format_system()
         self.assertIn("老板", system)
         self.assertNotIn("先" + "生", system, "不能残留原作者的称呼")

@@ -33,6 +33,12 @@ class SpeechTests(unittest.TestCase):
         finally:
             speech.POST = None
 
+    def test_english_names_get_spaces_before_speaking(self):
+        self.assertEqual(speech.speakable("要不交给Claude？"), "要不交给 Claude？")
+        self.assertEqual(speech.speakable("已经交给Codex了"), "已经交给 Codex 了")
+        self.assertEqual(speech.speakable("用 MCP 接口"), "用 MCP 接口", "已有空格不动")
+        self.assertEqual(speech.speakable("3点开会，Wi-Fi密码"), "3点开会，Wi-Fi 密码")
+
     def test_no_key_no_network(self):
         with self.assertRaises(RuntimeError):
             speech.synth("你好")
@@ -184,6 +190,78 @@ class NotesTests(unittest.TestCase):
         self.assertFalse(notes.send_voice(None, None, "你好"))     # 测试环境没有密钥，合成一定失败
         self.assertIn("合成失败", notes.LAST_ERROR)
         self.assertEqual(self.switched, [], "合成失败时根本不动声卡")
+
+
+class NoMouseTests(unittest.TestCase):
+    """读语音条不动真鼠标：右键、点「转文字」都先投窗口消息；微信不认才用真鼠标，动完光标放回原处。全是假的，不碰微信。"""
+
+    class U:
+        def __init__(self):
+            self.cursor, self.moves, self.visible = (5, 5), [], set()
+
+        def SetCursorPos(self, x, y):
+            self.cursor = (x, y)
+            self.moves.append((x, y))
+
+        def mouse_event(self, *a):
+            pass
+
+        def IsWindowVisible(self, q):
+            return q in self.visible
+
+    def setUp(self):
+        from xiaomo.wechat import ui
+        self.ui = ui
+        self.saved = {k: getattr(ui, k) for k in ("u", "post_click", "tc", "cursor_pos", "click_ctrl")}
+        self.saved_notes = {k: getattr(notes, k) for k in ("_visible", "_on_window")}
+        self.fu = fu = self.U()
+        ui.u, ui.tc = fu, (lambda q: ("Qt51514QWindowToolSaveBits", "Weixin"))
+        ui.cursor_pos = lambda: fu.cursor
+        notes._on_window = lambda h, x, y: True
+        self.posts = []
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(self.ui, k, v)
+        for k, v in self.saved_notes.items():
+            setattr(notes, k, v)
+
+    def test_right_click_by_message_no_mouse(self):
+        windows = {1}
+        notes._visible = lambda: set(windows)
+        self.ui.post_click = lambda h, x, y, right=False: self.posts.append((h, x, y, right)) or windows.add(99)
+        self.assertEqual(notes._right_click_at(1, 300, 400), [99], "投递右键就弹出了菜单")
+        self.assertEqual(self.posts, [(1, 300, 400, True)])
+        self.assertEqual(self.fu.moves, [], "真鼠标一下没动")
+
+    def test_right_click_falls_back_to_mouse_and_puts_cursor_back(self):
+        windows = {1}
+        notes._visible = lambda: set(windows)
+        self.ui.post_click = lambda *a, **k: self.posts.append(a)          # 微信不认：没弹菜单
+        real = self.fu.SetCursorPos
+        self.fu.SetCursorPos = lambda x, y: real(x, y) or ((x, y) == (300, 400) and windows.add(77))
+        self.assertEqual(notes._right_click_at(1, 300, 400), [77], "改用真鼠标弹出菜单")
+        self.assertEqual(self.fu.moves[0], (300, 400))
+        self.assertEqual(self.fu.cursor, (5, 5), "动完光标放回原处")
+
+    def test_menu_item_by_message_then_mouse_fallback(self):
+        class Ctl:
+            BoundingRectangle = type("R", (), {"left": 10, "right": 30, "top": 40, "bottom": 60})()
+        clicked = []
+        self.ui.click_ctrl = lambda ctl, owner, fg_ok=None: clicked.append(owner) or True
+        self.fu.visible = {50}
+        self.ui.post_click = lambda h, x, y, right=False: self.posts.append((h, x, y)) or self.fu.visible.discard(50)
+        self.assertTrue(notes.press_menu_item(Ctl(), 50, [50], 1))
+        self.assertEqual((self.posts, clicked), ([(50, 20, 50)], []), "投递点击菜单就关了：不用鼠标")
+        self.fu.visible = {50}
+        self.ui.post_click = lambda *a, **k: None                          # 微信不认：菜单还开着
+        self.assertTrue(notes.press_menu_item(Ctl(), 50, [50], 1))
+        self.assertEqual(clicked, [50], "菜单还开着才改用鼠标点")
+
+    def test_keep_cursor_restores(self):
+        with self.ui.keep_cursor():
+            self.fu.SetCursorPos(800, 600)
+        self.assertEqual(self.fu.cursor, (5, 5))
 
 
 class HubVoiceTests(unittest.TestCase):

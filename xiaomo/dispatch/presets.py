@@ -19,7 +19,9 @@ PRESETS = {
         "prompt": "stdin", "result": "claude-json",
         # 语音转写常把 Claude 听成 cloud、克劳德（真机测试：微信转写成「让cloud帮我查一下」）
         "aliases": ["claude", "cloud", "克劳德", "克劳"],
-        "rule": "只能在当前工作文件夹（{workdir}）里新建或修改文件；别处的文件只读不改。不装软件、不改系统设置、不发消息或邮件、不删任何东西。",
+        "rule": "只能在当前工作文件夹（{workdir}）里新建或修改文件；别处的文件只读不改。不装软件、不改系统设置、不发消息或邮件、不删任何东西。"
+                # 真机测试：查「美国哪些地区在下雪」时它用 curl、PowerShell 下载气象数据，没人批准全被拦，10 分钟超时没办成
+                "查网上的资料用 WebSearch、WebFetch；用 curl、PowerShell、python 等命令联网下载会因为没人批准被拦住，别在上面耗时间。",
     },
     # Codex：工作文件夹可写的沙盒。Windows 上沙盒有时会拦住后台命令，那就换 codex-full（见下）
     "codex": {

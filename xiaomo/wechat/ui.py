@@ -205,9 +205,54 @@ def put_back(snap, h=None):
             pass
 
 
+def cursor_pos():
+    p = wintypes.POINT()
+    u.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+class keep_cursor:
+    """真动了鼠标的地方用：动完把光标放回原处，不把正在用电脑的人的光标拉走。"""
+
+    def __enter__(self):
+        try:
+            self.pos = cursor_pos()
+        except Exception:
+            self.pos = None
+        return self
+
+    def __exit__(self, *exc):
+        if self.pos:
+            try:
+                u.SetCursorPos(*self.pos)
+            except Exception:
+                pass
+        return False
+
+
+def post_click(h, x, y, right=False):
+    """不动真鼠标：把一次单击（右键 right=True）当窗口消息直接投给窗口 h，(x, y) 是屏幕坐标。
+    微信 4.x 认这种消息：右键能弹出气泡菜单、菜单项能点（真机 10/10）；UIA 的 Invoke 点菜单项只会关菜单、不执行。"""
+    pt = wintypes.POINT(x, y)
+    u.ScreenToClient(h, ctypes.byref(pt))
+    lp = ((pt.y & 0xFFFF) << 16) | (pt.x & 0xFFFF)
+    down, up, key = (0x0204, 0x0205, 0x0002) if right else (0x0201, 0x0202, 0x0001)
+    u.PostMessageW(h, 0x0200, 0, lp)                 # WM_MOUSEMOVE：先让它知道指针在哪
+    time.sleep(0.1)
+    u.PostMessageW(h, down, key, lp)
+    time.sleep(0.08)
+    u.PostMessageW(h, up, 0, lp)
+    return True
+
+
 def click_ctrl(ctrl, owner, fg_ok=None):
-    """先悬停再单击；点之前确认落点属于 owner 窗口、前台是 fg_ok（默认 owner）。
+    """先悬停再单击（真鼠标，点完光标放回原处）；点之前确认落点属于 owner 窗口、前台是 fg_ok（默认 owner）。
     弹出菜单不是前台窗口，点菜单时 fg_ok 传微信主窗口。"""
+    with keep_cursor():
+        return _click_ctrl(ctrl, owner, fg_ok)
+
+
+def _click_ctrl(ctrl, owner, fg_ok=None):
     fg_ok = fg_ok or owner
     r = ctrl.BoundingRectangle
     x, y = (r.left + r.right) // 2, (r.top + r.bottom) // 2

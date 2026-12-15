@@ -10,6 +10,7 @@ import asyncio
 import base64
 import io
 import json
+import re
 import urllib.request
 import wave
 
@@ -30,9 +31,18 @@ def _key():
     return k
 
 
+_CJK_LATIN = re.compile(r"([\u3400-\u9fff])([A-Za-z])|([A-Za-z])([\u3400-\u9fff])")
+
+
+def speakable(text):
+    """中文和英文词之间加空格再念。真机测试：「交给Claude」念成「克劳斯」（合成后再识别 3/3），
+    「交给 Claude」念对（3/3）。"""
+    return _CJK_LATIN.sub(lambda m: (m.group(1) or m.group(3)) + " " + (m.group(2) or m.group(4)), text or "")
+
+
 def synth(text, voice=None):
     """-> 24 kHz 单声道 int16 PCM（超过 MAX_VOICE_SEC 截断）。"""
-    text = (text or "").strip()
+    text = speakable((text or "").strip())
     if not text:
         raise RuntimeError("没有要说的字")
     headers = {"Authorization": "Bearer " + _key()}     # 没密钥先报错，不连网
