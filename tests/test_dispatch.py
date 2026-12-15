@@ -271,7 +271,10 @@ class RunnerHelperTests(Base):
         self.assertIn("最后一行", runner.why("第一行\n最后一行\n\n", 2))
 
     def test_clean_env(self):
-        old = {k: os.environ.get(k) for k in ("CLAUDECODE", "HTTPS_PROXY")}
+        keys = ("CLAUDECODE", "HTTPS_PROXY", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "DISABLE_AUTOUPDATER")
+        old = {k: os.environ.get(k) for k in keys}
+        for k in keys[2:]:                         # CI 机器上本来就设了 GCM_INTERACTIVE=Never：先拿掉，测默认值
+            os.environ.pop(k, None)
         os.environ["CLAUDECODE"] = "1"
         os.environ["HTTPS_PROXY"] = "http://127.0.0.1:1"
         try:
