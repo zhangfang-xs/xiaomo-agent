@@ -20,6 +20,7 @@
 | 微信实时语音电话（阿里云百炼 Qwen Omni）：自动接主人的语音来电、主动打给主人讲一段内容、电话里能用工具、说再见后挂断 | ✅ 阶段 2b（真机验过） |
 | 派活给其他智能体（本机命令行 Claude Code／Codex 有预设，或任何 HTTP 接口），办完在微信里回报，可回电 | ✅ 阶段 3（真机验过） |
 | MCP 接口：Claude Code、Codex、Cursor 这些 AI 经小茉给你发微信、发文件、发语音条、打电话 | ✅（真机验过） |
+| 一键安装、桌面图标、设置页（称呼、密钥、模型、音色试听、电话、派活、启停、日志） | ✅ |
 
 ## 要求
 
@@ -33,11 +34,36 @@
 ```powershell
 git clone https://github.com/zhangfang-xs/xiaomo-agent.git
 cd xiaomo-agent
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+没装 git：在 GitHub 页面点 **Code → Download ZIP**，解压后在解压出来的文件夹里运行第三行。
+
+安装脚本会建虚拟环境（`.venv`）、装依赖、准备 `config.toml` 和 `.env`、在桌面放一个「**小茉**」图标，最后打开设置页。重复运行没关系，已有的配置不会被覆盖。
+
+<details><summary>不想用脚本，手动装</summary>
+
+```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 copy config.example.toml config.toml   # 改 owner.chat_title 为你在助理号里的备注名
 copy .env.example .env                 # 填 DASHSCOPE_API_KEY
+.venv\Scripts\python -m xiaomo.app      # 起通讯枢纽并打开设置页
 ```
+</details>
+
+## 设置页
+
+双击桌面上的「小茉」：没在跑就把小茉起来（百炼 API Key 还没填时只开设置页），然后在浏览器里打开设置页。在设置页里可以：
+
+- 填你的称呼、你在助理号里的**备注名**（要和聊天窗口标题一字不差）、助理的名字；
+- 填百炼 API Key（只存在本机的 `.env`，页面不会再显示它）；
+- 选文字模型、什么时候用语音回、**音色**（百炼实时语音的 56 种，普通话和各地方言，每种都能先**试听**）；
+- 开关「自动接你打来的电话」，给电话里的助理加一两句要求；
+- 登记派活的智能体（Claude Code、Codex）；
+- 看哪些后台程序在跑，一键启动、停止、完全退出；给自己发一条测试文字或语音条；看日志。
+
+改了设置**不用重启**，下一条消息就按新的来。设置页只在本机打开（`127.0.0.1`），要靠桌面图标带的通行码才能改设置，别的网页改不了。
 
 ## 启动
 

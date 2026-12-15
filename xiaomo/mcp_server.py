@@ -34,6 +34,8 @@ def _sender(sender):
 def _say(code, j, done):
     """枢纽的回答 -> 给 AI 看的一句话。不把排队、没发说成发了。"""
     j = j if isinstance(j, dict) else {}
+    if code == 0 and j.get("timeout"):
+        return "不确定发没发：%s的通讯枢纽太久没回话，可能还在发。先别重发，过一会儿用 status 看看。" % config.assistant_name()
     if code == 0:
         return "没发：连不上%s的通讯枢纽（要先运行 python -m xiaomo.hub.server）。" % config.assistant_name()
     if code == 200 and j.get("ok"):

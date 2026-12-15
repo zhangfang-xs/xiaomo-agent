@@ -13,10 +13,10 @@ from xiaomo.hub import client, registry as reg, server
 class Captured(unittest.TestCase):
     def setUp(self):
         _env.clean_state()
-        self.reqs = []
+        self.reqs, self.timeouts = [], []
         self.saved = client.request
         client.request = lambda method, path, body=None, auth=True, timeout=60: (
-            self.reqs.append((method, path, body, auth)) or (200, {"ok": True}))
+            self.reqs.append((method, path, body, auth)) or self.timeouts.append(timeout) or (200, {"ok": True}))
 
     def tearDown(self):
         client.request = self.saved
@@ -45,6 +45,14 @@ class Captured(unittest.TestCase):
             rc, _ = self.run_cli(*argv)
             self.assertEqual(rc, 0, argv)
             self.assertEqual(self.reqs[0], want, argv)
+
+    def test_slow_actions_wait_long_enough(self):
+        """真机端到端测试：发语音条四五十秒，命令行只等 60 秒，刚好超时、报一堆英文错。"""
+        for argv, want in ((("voice", "三点开会"), 300), (("text", "你好"), 180),
+                           (("file", "a.png"), 300)):
+            self.timeouts.clear()
+            self.run_cli(*argv)
+            self.assertEqual(self.timeouts[0], want, argv)
 
     def test_register_command_json(self):
         rc, _ = self.run_cli("register", "--name", "工具", "--type", "cli", "--command", '["mytool", "{workdir}"]',
@@ -93,6 +101,27 @@ class RealHubTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("连不上枢纽", obj["error"])
         conf["hub"]["port"] = old
+
+    def test_timeout_is_not_reported_as_not_sent(self):
+        """枢纽接了但迟迟不回（在发语音条）：照实说不确定，不说「连不上」、不抛英文报错。"""
+        import socket
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        conf = config.load()
+        old = conf["hub"].get("port")
+        conf["hub"]["port"] = srv.getsockname()[1]
+        try:
+            code, obj = client.request("POST", "/v1/message/voice", {"text": "x"}, timeout=1)
+        finally:
+            conf["hub"]["port"] = old
+            srv.close()
+        self.assertEqual(code, 0)
+        self.assertTrue(obj.get("timeout"))
+        self.assertIn("可能还在发", obj["error"])
+        self.assertNotIn("连不上", obj["error"])
+        from xiaomo import mcp_server
+        self.assertIn("不确定发没发", mcp_server._say(code, obj, "已发"))
 
 
 if __name__ == "__main__":

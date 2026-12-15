@@ -224,6 +224,7 @@ def do_send_voice(payload):
         if notes.send_voice(h, w, text, sender=who, manage_busy=False):
             return True, f"已用语音条发给{config.owner_name()}"
         why = notes.LAST_ERROR or "原因不明"
+        log("语音条没发出去：%s（%s）" % (why, "改发文字" if fallback else "不改发"))   # 调用方超时走了也查得到原因
         if not fallback:
             return False, "语音条没发出去：" + why
         if ui.send_text(h, w, text, sender=who):
@@ -377,8 +378,32 @@ class Handler(BaseHTTPRequestHandler):
     def _deny(self):
         self._send(401, {"ok": False, "error": "未授权：需要 Authorization: Bearer <令牌>"})
 
+    def _host_ok(self):
+        """只认 127.0.0.1／localhost 这个端口：别的网站借自己的域名指到本机（DNS 重绑定）时拦住。"""
+        host = (self.headers.get("Host") or "").strip().lower()
+        port = str(self.server.server_address[1])
+        return host in ("127.0.0.1:" + port, "localhost:" + port, "[::1]:" + port)
+
+    def _send_bytes(self, code, data, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _query(self):
+        return urllib.parse.parse_qs((self.path or "").split("?", 1)[1] if "?" in (self.path or "") else "")
+
     def do_GET(self):
         path = self._path()
+        if path in ("/", "/settings"):
+            if not self._host_ok():
+                return self._send(403, {"ok": False, "error": "只许用 127.0.0.1 打开"})
+            from ..settings import page
+            return self._send_bytes(200, page.html().encode("utf-8"), "text/html; charset=utf-8")
         if path in ("/health", "/v1/health"):
             self._send(200, {"ok": True, "name": "%s通讯枢纽" % config.assistant_name(),
                              "time": config.now().strftime("%Y-%m-%d %H:%M:%S")})
@@ -390,6 +415,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/status":
             return self._send(200, {"ok": True, "busy_reason": busy_reason(), "queue": JOBS.qsize(),
                                     "actions": sorted(ACTIONS)})
+        if path.startswith("/v1/settings") or path in ("/v1/programs", "/v1/logs"):
+            if not self._host_ok():
+                return self._send(403, {"ok": False, "error": "只许用 127.0.0.1 打开"})
+            from ..settings import api
+            code, obj = api.get(path, self._query())
+            return self._send(code, obj)
         self._send(404, {"ok": False, "error": "没有这个接口"})
 
     def do_DELETE(self):
@@ -424,6 +455,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"ok": False, "error": "枢纽内部出错"})
 
     def handle_post(self, path, body):
+        if path.startswith("/v1/settings") or path == "/v1/programs":
+            if not self._host_ok():
+                return self._send(403, {"ok": False, "error": "只许用 127.0.0.1 打开"})
+            from ..settings import api
+            code, obj = api.post(path, body)
+            if isinstance(obj, (bytes, bytearray)):
+                return self._send_bytes(code, bytes(obj), "audio/wav")
+            self._send(code, obj)
+            if path == "/v1/programs" and body.get("action") == "quit" and code == 200:
+                api.quit_soon()
+            return
         if path == "/v1/task/result":
             from ..dispatch import runner
             ok, msg = runner.accept_reply(str(body.get("id") or ""), body.get("reply_token"), body.get("ok", True),

@@ -22,6 +22,7 @@ Code comments, prompts and the other docs are in Chinese; this page covers setup
 | Real-time WeChat voice calls (Alibaba Cloud Model Studio, Qwen Omni): auto-answer the owner's voice calls, call the owner to deliver a message, use tools during the call, hang up after goodbye | ✅ Stage 2b (checked on real WeChat) |
 | Dispatch tasks to other agents (presets for local Claude Code / Codex CLIs, or any HTTP endpoint), report results in WeChat, optional call-back | ✅ Stage 3 (checked for real) |
 | MCP server: Claude Code, Codex, Cursor and other AIs can message, send files, voice notes or call you through Xiaomo | ✅ (checked for real) |
+| One-click installer, desktop icon, settings page (names, key, model, voice preview, calls, agents, start/stop, logs) | ✅ |
 
 ## Requirements
 
@@ -35,11 +36,36 @@ Code comments, prompts and the other docs are in Chinese; this page covers setup
 ```powershell
 git clone https://github.com/zhangfang-xs/xiaomo-agent.git
 cd xiaomo-agent
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+No git? On GitHub click **Code → Download ZIP**, unzip, and run the third line inside the unzipped folder.
+
+The installer creates the virtual environment (`.venv`), installs the dependencies, prepares `config.toml` and `.env`, puts a **小茉** icon on your desktop and opens the settings page. Running it again is safe; existing settings are kept.
+
+<details><summary>Manual install</summary>
+
+```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 copy config.example.toml config.toml   # set owner.chat_title to your remark name in the assistant account
 copy .env.example .env                 # fill in DASHSCOPE_API_KEY
+.venv\Scripts\python -m xiaomo.app      # start the hub and open the settings page
 ```
+</details>
+
+## Settings page
+
+Double-click **小茉** on the desktop: it starts Xiaomo if it isn't running (only the settings page while the DashScope API key is still missing) and opens the settings page in your browser. There you can:
+
+- set what the assistant calls you, your **remark name** in the assistant account (must match the chat title exactly) and the assistant's name;
+- enter the DashScope API key (stored only in the local `.env`; the page never shows it again);
+- pick the text model, when to reply by voice, and the **voice** (the 56 Qwen realtime voices, Mandarin and dialects, each with a **preview**);
+- turn auto-answering your calls on or off, and add a line or two of instructions for calls;
+- register agents for task handoff (Claude Code, Codex);
+- see which background programs run, start / stop / quit with one click, send yourself a test text or voice note, and read the logs.
+
+Changes apply from the next message, **no restart needed**. The page is local only (`127.0.0.1`), and changing settings needs the pass the desktop icon brings along, so other web pages can't change them.
 
 ## Start
 

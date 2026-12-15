@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>小茉 · 微信智能助理</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e4e7ec; --text: #1f2328; --muted: #667085;
+    --accent: #2f7d5b; --accent-soft: #e8f3ee; --warn: #b54708; --warn-soft: #fef3e6; --bad: #b42318;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  main { padding: 20px 0 60px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 18px 20px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  label.row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; margin: 10px 0; }
+  label.row > span { color: var(--muted); }
+  input[type=text], input[type=password], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    font: inherit; background: #fff; color: var(--text); }
+  textarea { min-height: 70px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line);
+           background: #fff; color: var(--text); cursor: pointer; }
+  button:hover { border-color: #c9ced6; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.05); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .55; cursor: default; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .msg { font-size: 13px; color: var(--muted); }
+  .msg.ok { color: var(--accent); }
+  .msg.err { color: var(--bad); }
+  .prog { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  .prog:last-child { border-bottom: 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px;
+         background: #c4c9d1; vertical-align: middle; }
+  .dot.on { background: var(--accent); }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .banner { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+  .voices { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .voice { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center;
+           padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .voice:last-child { border-bottom: 0; }
+  .voice:hover { background: #fafbfc; }
+  .voice.sel { background: var(--accent-soft); }
+  .voice .name { font-weight: 600; }
+  .voice .desc { color: var(--muted); font-size: 13px; }
+  .group-title { font-size: 12px; color: var(--muted); padding: 6px 12px; background: #fafbfc; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .agent { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .agent:last-child { border-bottom: 0; }
+  pre { background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px;
+        overflow: auto; font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; white-space: pre-wrap; margin: 10px 0 0; }
+  .radio { display: block; margin: 4px 0; }
+  .switch { display: flex; gap: 10px; align-items: center; }
+  @media (max-width: 640px) { label.row { grid-template-columns: 1fr; gap: 4px; } }
+  #locked { display: none; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>小茉 <span>· 微信智能助理</span></h1>
+  <span id="keyBadge" class="badge warn">读取中…</span>
+</div></header>
+
+<main class="wrap">
+  <div id="locked" class="banner">这个页面要从桌面上的「小茉」图标打开（它会带上本机的通行码）。请关掉这页，双击桌面上的「小茉」。</div>
+  <div id="app">
+    <div id="firstRun" class="banner" style="display:none">第一次用：先在下面填好「你的称呼」「备注名」和「百炼 API Key」，再点「启动小茉」。</div>
+
+    <section>
+      <h2>运行状态</h2>
+      <p class="hint">小茉由下面几个后台程序组成。设置改完不用重启，下一条消息就按新的来。</p>
+      <div id="progs"></div>
+      <div class="actions">
+        <button class="primary" id="btnStart">启动小茉</button>
+        <button id="btnStartText">只启动文字（不接电话）</button>
+        <button id="btnStop">停止</button>
+        <button class="danger" id="btnQuit">完全退出</button>
+        <span class="msg" id="progMsg"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>基本信息</h2>
+      <p class="hint">「备注名」就是助理微信号里你这个联系人的备注，也是聊天窗口最上面的标题，必须一字不差。</p>
+      <label class="row"><span>助理怎么称呼你</span><input type="text" id="f_owner_name" maxlength="40"></label>
+      <label class="row"><span>你在助理微信里的备注名</span><input type="text" id="f_owner_chat_title" maxlength="40"></label>
+      <label class="row"><span>助理的名字</span><input type="text" id="f_assistant_name" maxlength="40"></label>
+      <div class="actions"><button class="primary" data-save="owner.name,owner.chat_title,assistant.name">保存</button><span class="msg"></span></div>
+    </section>
+
+    <section>
+      <h2>百炼 API Key</h2>
+      <p class="hint">文字回复、语音条、电话都要用阿里云百炼的 API Key。到 <a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer">百炼控制台</a> 创建后粘贴到这里。只保存在本机的 .env 文件里，页面不会再显示它。</p>
+      <label class="row"><span>状态</span><span id="keyState">读取中…</span></label>
+      <label class="row"><span>新的 API Key</span><input type="password" id="f_key" autocomplete="off" placeholder="sk-…"></label>
+      <div class="actions"><button class="primary" id="btnKey">保存密钥</button><span class="msg" id="keyMsg"></span></div>
+    </section>
+
+    <section>
+      <h2>回复和声音</h2>
+      <label class="row"><span>文字回复用的模型</span><select id="f_models_text"></select></label>
+      <label class="row" id="modelOtherRow" style="display:none"><span>其他模型名</span><input type="text" id="f_model_other" placeholder="百炼里的模型名，例如 qwen-plus-latest"></label>
+      <div class="row" style="display:grid;grid-template-columns:170px 1fr;gap:12px;margin:10px 0">
+        <span class="msg" style="font-size:15px">什么时候用语音回</span><div id="replyModes"></div>
+      </div>
+      <div style="margin-top:6px">
+        <span class="msg" style="font-size:15px">音色（语音条和电话都用它）</span>
+        <div class="tabs" style="margin-top:8px">
+          <input type="text" id="voiceSearch" placeholder="搜名字或特点，例如：温柔、四川、男" style="max-width:320px">
+          <span class="msg" id="voiceNow"></span>
+        </div>
+        <div class="voices" id="voices"></div>
+        <label class="row"><span>或者填音色名</span><input type="text" id="f_voice_other" placeholder="自己复刻的音色等，不填就用上面选的"></label>
+      </div>
+      <div class="actions"><button class="primary" id="btnSaveVoice">保存</button><span class="msg" id="voiceMsg"></span></div>
+    </section>
+
+    <section>
+      <h2>电话</h2>
+      <label class="row"><span>自动接你打来的电话</span>
+        <span class="switch"><input type="checkbox" id="f_call_auto_answer"> <span class="msg">只接你（备注名对得上的）打来的语音电话</span></span></label>
+      <label class="row"><span>给电话里的助理加要求</span><textarea id="f_call_prompt" maxlength="300" placeholder="例如：说话简短一点，先说结论"></textarea></label>
+      <div class="actions"><button class="primary" data-save="call.auto_answer,call.prompt">保存</button><span class="msg"></span></div>
+    </section>
+
+    <section>
+      <h2>派活给其他智能体</h2>
+      <p class="hint">登记以后，在微信里说「让 Claude 帮我……」，小茉就把事交给它，办完把结果发回微信。Claude Code、Codex 要先装在这台电脑上。</p>
+      <div id="agents"></div>
+      <label class="row"><span>名字</span><input type="text" id="a_name" placeholder="例如 Claude"></label>
+      <label class="row"><span>类型</span><select id="a_preset">
+        <option value="claude-code">Claude Code（只在工作文件夹里改，别处只读）</option>
+        <option value="codex">Codex（工作文件夹可写的沙盒）</option>
+        <option value="codex-full">Codex 完全权限（没有沙盒，自己掂量）</option>
+      </select></label>
+      <label class="row"><span>别的叫法</span><input type="text" id="a_alias" placeholder="用逗号隔开，例如：克劳德, cloud"></label>
+      <div class="actions"><button class="primary" id="btnAgent">登记</button><span class="msg" id="agentMsg"></span></div>
+    </section>
+
+    <section>
+      <h2>试一下</h2>
+      <p class="hint">给你自己发一条测试消息，看看小茉能不能在微信里找到你。语音条要四五十秒。</p>
+      <div class="actions">
+        <button id="btnTestText">发一条测试文字</button>
+        <button id="btnTestVoice">发一条测试语音条</button>
+        <span class="msg" id="testMsg"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>日志</h2>
+      <div class="actions" style="margin-top:0">
+        <select id="logName" style="max-width:280px">
+          <option value="assistant.watcher">文字助理</option>
+          <option value="hub.server">通讯枢纽</option>
+          <option value="call.watcher">通话监视</option>
+          <option value="call.realtime">实时语音</option>
+        </select>
+        <button id="btnLog">看最近的</button>
+      </div>
+      <pre id="logText">（点「看最近的」）</pre>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "xiaomo_token";
+  var m = /(?:^#|&)t=([^&]+)/.exec(location.hash || "");
+  if (m) { sessionStorage.setItem(KEY, decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+  var token = sessionStorage.getItem(KEY) || "";
+  var $ = function (id) { return document.getElementById(id); };
+  if (!token) { $("locked").style.display = "block"; $("app").style.display = "none"; $("keyBadge").textContent = "未连接"; return; }
+
+  var state = { values: {}, voices: [], voice: "" };
+
+  function api(method, path, body, raw) {
+    var opt = { method: method, headers: { "Authorization": "Bearer " + token } };
+    if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function (r) {
+      if (raw && r.ok) { return r.blob(); }
+      return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }).then(function (j) {
+        if (r.status === 401) { j.error = "通行码失效了：请关掉这页，双击桌面上的「小茉」重新打开"; }
+        if (!r.ok && j.ok === undefined) { j.ok = false; }
+        return j;
+      });
+    }).catch(function () { return { ok: false, error: "连不上小茉：它可能已经退出了，双击桌面上的「小茉」再开" }; });
+  }
+  function say(el, text, kind) { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined) { e.textContent = text; } return e; }
+  function fid(field) { return "f_" + field.replace(".", "_"); }
+
+  function renderPrograms(list) {
+    var box = $("progs"); box.textContent = "";
+    (list || []).forEach(function (p) {
+      var row = el("div", "prog");
+      var left = el("span"); left.appendChild(el("span", "dot" + (p.running ? " on" : ""))); left.appendChild(document.createTextNode(p.label));
+      row.appendChild(left); row.appendChild(el("span", "msg", p.running ? "在运行" : "没运行"));
+      box.appendChild(row);
+    });
+  }
+  function renderKey(k) {
+    var txt = k === "file" ? "已填写（保存在本机 .env）" : k === "env" ? "已填写（来自系统环境变量）" : "还没填";
+    $("keyState").textContent = txt;
+    $("keyBadge").textContent = k ? "密钥已填" : "还没填密钥";
+    $("keyBadge").className = "badge" + (k ? "" : " warn");
+  }
+  function renderVoices() {
+    var q = ($("voiceSearch").value || "").trim().toLowerCase();
+    var box = $("voices"); box.textContent = "";
+    var groups = [["普通话", function (v) { return v.lang.indexOf("普通话") >= 0; }],
+                  ["方言和口音", function (v) { return v.lang.indexOf("普通话") < 0; }]];
+    groups.forEach(function (g) {
+      var items = state.voices.filter(g[1]).filter(function (v) {
+        return !q || (v.voice + v.name + v.desc + v.lang).toLowerCase().indexOf(q) >= 0;
+      });
+      if (!items.length) { return; }
+      box.appendChild(el("div", "group-title", g[0]));
+      items.forEach(function (v) {
+        var row = el("div", "voice" + (v.voice === state.voice ? " sel" : ""));
+        var radio = el("input"); radio.type = "radio"; radio.name = "voice"; radio.checked = v.voice === state.voice;
+        var mid = el("div"); mid.appendChild(el("span", "name", v.name + "  "));
+        mid.appendChild(el("span", "desc", v.voice + " · " + v.lang)); mid.appendChild(el("div", "desc", v.desc));
+        var play = el("button", "", "试听");
+        play.addEventListener("click", function (ev) { ev.stopPropagation(); preview(v.voice, play); });
+        row.addEventListener("click", function () { state.voice = v.voice; $("f_voice_other").value = ""; renderVoices(); showVoiceNow(); });
+        row.appendChild(radio); row.appendChild(mid); row.appendChild(play);
+        box.appendChild(row);
+      });
+    });
+  }
+  function voiceLabel(id) {
+    var v = state.voices.filter(function (x) { return x.voice === id; })[0];
+    return v ? v.name + "（" + v.voice + "）" : id;
+  }
+  function showVoiceNow() { $("voiceNow").textContent = "现在选的：" + voiceLabel(state.voice); }
+
+  function fill(j) {
+    state.values = j.values; state.voices = j.voices || state.voices;
+    ["owner.name", "owner.chat_title", "assistant.name", "call.prompt"].forEach(function (f) { $(fid(f)).value = j.values[f] || ""; });
+    $("f_call_auto_answer").checked = !!j.values["call.auto_answer"];
+    var sel = $("f_models_text"); sel.textContent = "";
+    var cur = j.values["models.text"], known = false;
+    (j.models || []).forEach(function (mo) { var o = el("option", "", mo.label); o.value = mo.id; if (mo.id === cur) { known = true; } sel.appendChild(o); });
+    var other = el("option", "", "其他（自己填）"); other.value = "__other"; sel.appendChild(other);
+    sel.value = known ? cur : "__other"; $("f_model_other").value = known ? "" : cur;
+    $("modelOtherRow").style.display = known ? "none" : "";
+    var rm = $("replyModes"); rm.textContent = "";
+    Object.keys(j.reply_modes || {}).forEach(function (k) {
+      var lab = el("label", "radio"); var r = el("input"); r.type = "radio"; r.name = "reply"; r.value = k;
+      r.checked = j.values["voice.reply"] === k; lab.appendChild(r); lab.appendChild(document.createTextNode(" " + j.reply_modes[k]));
+      rm.appendChild(lab);
+    });
+    state.voice = j.values["voice.voice"];
+    var listed = state.voices.some(function (v) { return v.voice === state.voice; });
+    $("f_voice_other").value = listed ? "" : state.voice;
+    renderVoices(); showVoiceNow();
+    renderKey(j.key); renderPrograms(j.programs);
+    $("firstRun").style.display = (!j.key || !j.config_exists) ? "block" : "none";
+    state.sample = j.sample;
+  }
+  function load() {
+    return api("GET", "/v1/settings").then(function (j) {
+      if (!j.ok) { say($("progMsg"), j.error, "err"); return; }
+      fill(j);
+    });
+  }
+  function save(changes, msgEl) {
+    say(msgEl, "保存中…");
+    return api("POST", "/v1/settings", { changes: changes }).then(function (j) {
+      if (j.ok) { state.values = j.values; say(msgEl, j.message, "ok"); }
+      else if (j.errors) { say(msgEl, Object.keys(j.errors).map(function (k) { return j.errors[k]; }).join("；"), "err"); }
+      else { say(msgEl, j.error, "err"); }
+    });
+  }
+  function preview(voice, btn) {
+    btn.disabled = true; var old = btn.textContent; btn.textContent = "合成中…";
+    api("POST", "/v1/settings/preview", { voice: voice }, true).then(function (res) {
+      btn.disabled = false; btn.textContent = old;
+      if (res instanceof Blob) { var a = new Audio(URL.createObjectURL(res)); a.play(); }
+      else { say($("voiceMsg"), res.error, "err"); }
+    });
+  }
+
+  document.querySelectorAll("[data-save]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var ch = {};
+      b.getAttribute("data-save").split(",").forEach(function (f) {
+        var e = $(fid(f)); ch[f] = e.type === "checkbox" ? e.checked : e.value;
+      });
+      save(ch, b.parentNode.querySelector(".msg"));
+    });
+  });
+  $("f_models_text").addEventListener("change", function () { $("modelOtherRow").style.display = this.value === "__other" ? "" : "none"; });
+  $("voiceSearch").addEventListener("input", renderVoices);
+  $("btnSaveVoice").addEventListener("click", function () {
+    var model = $("f_models_text").value === "__other" ? $("f_model_other").value : $("f_models_text").value;
+    var reply = (document.querySelector("input[name=reply]:checked") || {}).value || "auto";
+    var voice = ($("f_voice_other").value || "").trim() || state.voice;
+    save({ "models.text": model, "voice.reply": reply, "voice.voice": voice }, $("voiceMsg")).then(function () {
+      state.voice = state.values["voice.voice"]; showVoiceNow(); renderVoices();
+    });
+  });
+  $("btnKey").addEventListener("click", function () {
+    var v = $("f_key").value; say($("keyMsg"), "保存中…");
+    api("POST", "/v1/settings/key", { key: v }).then(function (j) {
+      $("f_key").value = "";
+      if (j.ok) { say($("keyMsg"), j.message, "ok"); renderKey(j.key); load(); } else { say($("keyMsg"), j.error, "err"); }
+    });
+  });
+  function programs(action, parts) {
+    say($("progMsg"), "处理中…");
+    return api("POST", "/v1/programs", { action: action, parts: parts }).then(function (j) {
+      if (j.ok) { say($("progMsg"), (j.messages || []).join("；"), "ok"); if (j.programs) { renderPrograms(j.programs); } }
+      else { say($("progMsg"), j.error, "err"); }
+      setTimeout(refreshPrograms, 3000);
+    });
+  }
+  function refreshPrograms() { api("GET", "/v1/programs").then(function (j) { if (j.ok) { renderPrograms(j.programs); } }); }
+  $("btnStart").addEventListener("click", function () { programs("start", ["text", "call"]); });
+  $("btnStartText").addEventListener("click", function () { programs("start", ["text"]); });
+  $("btnStop").addEventListener("click", function () { programs("stop", ["text", "call"]); });
+  $("btnQuit").addEventListener("click", function () {
+    if (!confirm("全部停止（包括这个设置页）？要用时再双击桌面上的「小茉」。")) { return; }
+    programs("quit", []).then(function () { say($("progMsg"), "小茉已退出，可以关掉这页了", "ok"); });
+  });
+  $("btnAgent").addEventListener("click", function () {
+    var name = $("a_name").value.trim();
+    var aliases = $("a_alias").value.split(/[,，、]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!name) { say($("agentMsg"), "先填名字", "err"); return; }
+    api("POST", "/v1/agents", { name: name, type: "cli", preset: $("a_preset").value, aliases: aliases }).then(function (j) {
+      if (j.ok) { say($("agentMsg"), "已登记：" + name, "ok"); $("a_name").value = ""; $("a_alias").value = ""; loadAgents(); }
+      else { say($("agentMsg"), j.error, "err"); }
+    });
+  });
+  function loadAgents() {
+    api("GET", "/v1/agents").then(function (j) {
+      var box = $("agents"); box.textContent = "";
+      if (!j.ok) { box.appendChild(el("p", "msg err", j.error)); return; }
+      if (!(j.agents || []).length) { box.appendChild(el("p", "hint", "还没有登记任何智能体。")); return; }
+      j.agents.forEach(function (a) {
+        var row = el("div", "agent");
+        var aliases = (a.aliases || []).join("、");
+        row.appendChild(el("span", "", a.name + "  ·  " + (a.preset || a.type) + (aliases ? "  ·  也叫 " + aliases : "")));
+        var del = el("button", "danger", "删除");
+        del.addEventListener("click", function () {
+          if (!confirm("删除「" + a.name + "」？")) { return; }
+          api("DELETE", "/v1/agents/" + encodeURIComponent(a.name)).then(loadAgents);
+        });
+        row.appendChild(del); box.appendChild(row);
+      });
+    });
+  }
+  function test(kind, btn) {
+    btn.disabled = true; say($("testMsg"), kind === "voice" ? "在发语音条，四五十秒…" : "在发…");
+    var text = kind === "voice" ? "这是一条测试语音条，听到就说明语音条能用了。" : "这是一条测试消息，收到就说明小茉能找到你了。";
+    api("POST", "/v1/message/" + kind, { text: text, from: "设置页" }).then(function (j) {
+      btn.disabled = false;
+      if (j.ok) { say($("testMsg"), j.message, "ok"); }
+      else if (j.queued) { say($("testMsg"), "小茉正忙（" + j.reason + "），已经排上队", ""); }
+      else { say($("testMsg"), j.error || j.message || j.reason || "没发出去", "err"); }
+    });
+  }
+  $("btnTestText").addEventListener("click", function () { test("text", this); });
+  $("btnTestVoice").addEventListener("click", function () { test("voice", this); });
+  $("btnLog").addEventListener("click", function () {
+    api("GET", "/v1/logs?name=" + encodeURIComponent($("logName").value) + "&n=80").then(function (j) {
+      $("logText").textContent = j.ok ? (j.text || "（还没有日志）") : j.error;
+    });
+  });
+
+  load(); loadAgents(); setInterval(refreshPrograms, 10000);
+})();
+</script>
+</body>
+</html>

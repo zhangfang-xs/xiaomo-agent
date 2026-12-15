@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import socket
 import sys
 import urllib.error
 import urllib.parse
@@ -41,8 +43,21 @@ def request(method, path, body=None, auth=True, timeout=60):
             return e.code, json.loads(raw) if raw else {"ok": False, "error": "HTTP %s" % e.code}
         except ValueError:
             return e.code, {"ok": False, "error": "HTTP %s" % e.code}
+    except (TimeoutError, socket.timeout) as e:
+        return 0, _timed_out(timeout, e)
     except urllib.error.URLError as e:
+        if isinstance(e.reason, (TimeoutError, socket.timeout)):
+            return 0, _timed_out(timeout, e.reason)
         return 0, {"ok": False, "error": "连不上枢纽（%s）。先运行 python -m xiaomo.hub.server" % type(e.reason).__name__}
+    except (ConnectionError, OSError) as e:
+        return 0, {"ok": False, "error": "和枢纽的连接断了（%s）" % type(e).__name__}
+
+
+def _timed_out(timeout, e):
+    """等太久没回话不等于没发：枢纽可能还在发（语音条要四五十秒）。照实说不确定，别让人马上重发。"""
+    return {"ok": False, "timeout": True,
+            "error": "等了 %d 秒枢纽还没回话（%s）：可能还在发，也可能没发成。先看 %s 再决定要不要重发"
+                     % (timeout, type(e).__name__, os.path.join(config.state_path("logs"), "hub.server.log"))}
 
 
 def _print(code, obj):
@@ -106,15 +121,17 @@ def main(argv=None):
         return _print(*request("POST", "/v1/agents", body))
     if a.cmd == "unregister":
         return _print(*request("DELETE", "/v1/agents/" + urllib.parse.quote(a.name)))
-    if a.cmd in ("text", "voice"):
-        return _print(*request("POST", "/v1/message/" + a.cmd, {"text": a.text, "from": a.sender}))
+    if a.cmd in ("text", "voice"):     # 语音条要合成、切声卡、按住发送，四五十秒很正常
+        return _print(*request("POST", "/v1/message/" + a.cmd, {"text": a.text, "from": a.sender},
+                               timeout=300 if a.cmd == "voice" else 180))
     if a.cmd == "call":
         return _print(*request("POST", "/v1/call", {"topic": a.topic, "text": a.text or a.script}))
     if a.cmd == "dispatch":
         return _print(*request("POST", "/v1/dispatch", {"to": a.to, "task": a.task, "prompt": a.prompt,
                                                         "callback": bool(a.callback)}))
     if a.cmd == "file":
-        return _print(*request("POST", "/v1/message/file", {"paths": a.paths, "text": a.text, "from": a.sender}))
+        return _print(*request("POST", "/v1/message/file", {"paths": a.paths, "text": a.text, "from": a.sender},
+                               timeout=300))
     if a.cmd == "location":
         return _print(*request("POST", "/v1/message/location", {"name": a.name, "address": a.address, "lat": a.lat,
                                                                 "lng": a.lng, "image": a.image}))
