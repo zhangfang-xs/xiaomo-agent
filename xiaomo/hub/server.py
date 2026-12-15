@@ -164,7 +164,7 @@ def do_send_text(payload):
     if not text:
         return False, "没有要发的文字"
     who = sender_label(payload)
-    return _with_owner_chat(lambda h, w, ui: (True, "已发给主人") if ui.send_text(h, w, text, sender=who)
+    return _with_owner_chat(lambda h, w, ui: (True, f"已发给{config.owner_name()}") if ui.send_text(h, w, text, sender=who)
                             else (False, "文字没发出去"))
 
 
@@ -186,7 +186,7 @@ def do_send_file(payload):
             return False, "文件没发出去"
         if caption and not ui.send_text(h, w, caption, sender=who):
             return True, "文件已发，附言没发出去"
-        return True, "已发给主人"
+        return True, f"已发给{config.owner_name()}"
     return _with_owner_chat(job)
 
 
@@ -222,7 +222,7 @@ def do_send_voice(payload):
     def job(h, w, ui):
         from ..voice import notes
         if notes.send_voice(h, w, text, sender=who, manage_busy=False):
-            return True, "已用语音条发给主人"
+            return True, f"已用语音条发给{config.owner_name()}"
         why = notes.LAST_ERROR or "原因不明"
         if not fallback:
             return False, "语音条没发出去：" + why
