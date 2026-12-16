@@ -1,0 +1,5 @@
+# 开发和 CI 用：在 requirements.txt 之外再装这些
+-r requirements.txt
+mcp>=1.2       # 只给测试用：拿官方 MCP 客户端连小茉，验证协议对得上（小茉运行不需要它）
+ruff>=0.6
+coverage>=7.4
