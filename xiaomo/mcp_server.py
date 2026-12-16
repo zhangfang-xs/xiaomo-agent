@@ -13,11 +13,18 @@
 
 只是通讯枢纽（python -m xiaomo.hub.server）外面的一层：排队、通话中不抢微信、只发给主人这些规矩都在枢纽里，
 这里不另写一套。枢纽没开就照实说没发。不给「派活」工具：免得 AI 之间经小茉互相派活、绕圈子。
-需要另装：pip install -r requirements-mcp.txt
+协议（MCP 的 stdio 方式：一行一个 JSON-RPC 2.0 消息）是这里自己写的，只用标准库：官方 mcp 库在慢电脑上光加载就要
+十几二十秒，WorkBuddy 这类客户端开任务时只等二三十秒，会连不上。不用另装任何东西。
 """
 from __future__ import annotations
 
-from . import config, memory
+import inspect
+import json
+import sys
+import threading
+import typing
+
+from . import __version__, config, memory
 from .hub import client
 
 INSTRUCTIONS = (
@@ -111,26 +118,138 @@ def recent_messages(limit: int = 10) -> str:
 TOOLS = [send_text, send_file, send_voice, call_owner, status, recent_messages]
 
 
-def build_server():
+# ---------------- MCP 协议（stdio，一行一个 JSON-RPC 消息） ----------------
+
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")   # 认得的版本，新的在前
+_JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
+
+
+def _type_schema(tp):
+    if typing.get_origin(tp) in (list, tuple):
+        args = typing.get_args(tp)
+        return {"type": "array", "items": _type_schema(args[0]) if args else {}}
+    return {"type": _JSON_TYPES.get(tp, "string")}
+
+
+def tool_schema(fn):
+    """按函数签名生成 MCP 的 inputSchema：有默认值的参数是可选的。"""
+    hints = typing.get_type_hints(fn)
+    props, required = {}, []
+    for name, p in inspect.signature(fn).parameters.items():
+        props[name] = _type_schema(hints.get(name, str))
+        if p.default is inspect.Parameter.empty:
+            required.append(name)
+    schema = {"type": "object", "properties": props}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+def tool_list():
+    return [{"name": fn.__name__, "description": (fn.__doc__ or "").strip(), "inputSchema": tool_schema(fn)}
+            for fn in TOOLS]
+
+
+def call_tool(name, args):
+    """调一个工具 -> MCP 的 tools/call 结果。出错也照实写进结果（isError），不让客户端以为成功了。"""
+    fn = {f.__name__: f for f in TOOLS}.get(name)
+    if fn is None:
+        return None
+    args = args if isinstance(args, dict) else {}
+    params = inspect.signature(fn).parameters
+    missing = [k for k, p in params.items() if p.default is inspect.Parameter.empty and k not in args]
+    if missing:
+        return {"content": [{"type": "text", "text": "没办：缺参数 %s。" % "、".join(missing)}], "isError": True}
     try:
-        from mcp.server.mcpserver import MCPServer          # mcp 2.x
-    except ImportError:
-        from mcp.server.fastmcp import FastMCP as MCPServer  # mcp 1.x
-    me, owner = config.assistant_name(), config.owner_name()
-    server = MCPServer(name="xiaomo", instructions=INSTRUCTIONS.format(me=me, owner=owner))
-    for fn in TOOLS:
-        server.tool(name=fn.__name__, description=(fn.__doc__ or "").strip())(fn)
-    return server
+        text = fn(**{k: v for k, v in args.items() if k in params})
+    except Exception as e:  # noqa: BLE001 —— 工具出错要告诉 AI，不能让整个服务退出
+        return {"content": [{"type": "text", "text": "没办成：%s: %s" % (type(e).__name__, e)}], "isError": True}
+    return {"content": [{"type": "text", "text": str(text)}], "isError": False}
+
+
+def _error(mid, code, message):
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
+
+
+def handle(msg):
+    """处理一条 JSON-RPC 消息，返回要回的消息；通知（没有 id）返回 None。"""
+    if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
+        if isinstance(msg, dict) and "method" not in msg and ("result" in msg or "error" in msg):
+            return None                                  # 客户端回给我们的（我们不发请求），不理
+        return _error(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid Request")
+    method, mid, params = msg["method"], msg.get("id"), msg.get("params") or {}
+    if "id" not in msg:
+        return None                                      # 通知：initialized、cancelled 等，不用回
+    if method == "initialize":
+        want = params.get("protocolVersion")
+        result = {"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
+                  "capabilities": {"tools": {"listChanged": False}},
+                  "serverInfo": {"name": "xiaomo", "version": __version__},
+                  "instructions": INSTRUCTIONS.format(me=config.assistant_name(), owner=config.owner_name())}
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": tool_list()}
+    elif method == "tools/call":
+        result = call_tool(params.get("name"), params.get("arguments"))
+        if result is None:
+            return _error(mid, -32602, "Unknown tool: %s" % params.get("name"))
+    elif method in ("resources/list", "resources/templates/list", "prompts/list"):
+        key = {"resources/list": "resources", "resources/templates/list": "resourceTemplates"}.get(method, "prompts")
+        result = {key: []}
+    elif method == "logging/setLevel":
+        result = {}
+    else:
+        return _error(mid, -32601, "Method not found: %s" % method)
+    return {"jsonrpc": "2.0", "id": mid, "result": result}
+
+
+def serve(inp=None, out=None):
+    """读 inp 一行一条，回到 out。工具调用放到线程里跑（发文件要等几分钟），期间照样回 ping。
+    stdout 只能走协议：别的模块要是 print 了，改道到 stderr，免得把客户端搞乱。"""
+    inp = inp or sys.stdin.buffer
+    out = out or sys.stdout.buffer
+    if out is getattr(sys.stdout, "buffer", None):
+        sys.stdout = sys.stderr
+    lock = threading.Lock()
+
+    def send(reply):
+        if reply is None:
+            return
+        data = (json.dumps(reply, ensure_ascii=False) + "\n").encode("utf-8")
+        with lock:
+            out.write(data)
+            out.flush()
+
+    def run(msg):
+        if isinstance(msg, list):                        # 2025-03-26 版允许一次发一批
+            replies = [r for r in (handle(m) for m in msg) if r is not None]
+            send(replies or None)
+        else:
+            send(handle(msg))
+
+    threads = []
+    for raw in iter(inp.readline, b""):
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            send(_error(None, -32700, "Parse error"))
+            continue
+        if isinstance(msg, dict) and msg.get("method") == "tools/call":
+            t = threading.Thread(target=run, args=(msg,), daemon=True)
+            t.start()
+            threads.append(t)
+        else:
+            run(msg)
+    for t in threads:                                    # 客户端关了输入：等手上的发完再走
+        t.join(timeout=300)
 
 
 def main():
-    try:
-        server = build_server()
-    except ImportError:
-        import sys
-        sys.stderr.write("没装 MCP 库：pip install -r requirements-mcp.txt\n")
-        return 2
-    server.run("stdio")
+    serve()
     return 0
 
 

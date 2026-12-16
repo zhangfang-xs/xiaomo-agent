@@ -111,11 +111,8 @@ Registered agents and their aliases are listed in the model's prompt; the `claud
 
 ## MCP server
 
-Lets MCP-capable AIs (Claude Code, Codex, Cursor…) reach you through Xiaomo — e.g. message you when a long job finishes, or call you when they need a decision.
-
-```powershell
-<xiaomo-dir>\.venv\Scripts\python -m pip install -r requirements-mcp.txt
-```
+Lets MCP-capable AIs (Claude Code, Codex, WorkBuddy, Cursor…) reach you through Xiaomo — e.g. message you when a long job finishes, or call you when they need a decision.
+Nothing extra to install: the protocol is implemented with the standard library and starts in a second or two.
 
 Register it in your client (replace `<xiaomo-dir>`; the hub must be running):
 
@@ -128,6 +125,16 @@ Register it in your client (replace `<xiaomo-dir>`; the hub must be running):
   args = ["-m", "xiaomo.mcp_server"]
   env = { PYTHONPATH = '<xiaomo-dir>' }
   ```
+- **WorkBuddy**: Experts·Skills·Connectors → manage (top right) → Add MCP, then add to `mcpServers` in the config it opens (`~/.workbuddy/mcp.json`):
+  ```json
+  "xiaomo": {
+    "type": "stdio",
+    "command": "<xiaomo-dir>\\.venv\\Scripts\\python.exe",
+    "args": ["-m", "xiaomo.mcp_server"],
+    "env": { "PYTHONPATH": "<xiaomo-dir>" }
+  }
+  ```
+  After saving, the list should show `xiaomo 6/6`. (If you edit the file with another editor, WorkBuddy does not reload it until you save once in its own editor.)
 - **Other clients**: command `python -m xiaomo.mcp_server` (stdio) with `PYTHONPATH=<xiaomo-dir>`.
 
 Tools: `send_text`, `send_file`, `send_voice`, `call_owner`, `status`, and `recent_messages` (reads your recent chat with Xiaomo — **off by default**, enable with `allow_read = true` under `[mcp]` in `config.toml`). Everything goes only to you and follows the hub's rules (queue while busy, never interrupt a call); results are reported honestly ("sent", "queued", "not sent"). There is no dispatch tool, so AIs cannot bounce tasks to each other through Xiaomo.

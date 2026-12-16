@@ -1,3 +1,0 @@
-# 可选：小茉的 MCP 接口（python -m xiaomo.mcp_server），让 Claude Code、Codex、Cursor 这些 AI 经小茉找你
--r requirements.txt
-mcp>=1.2

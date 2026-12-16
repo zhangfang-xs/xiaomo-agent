@@ -131,11 +131,8 @@ python -m xiaomo.hub.client dispatch --to Claude --task "把下载文件夹里�
 
 ## MCP 接口
 
-让支持 MCP 的 AI（Claude Code、Codex、Cursor……）经小茉找到你：长任务办完发微信告诉你、出了错要你拿主意就打电话。
-
-```powershell
-<小茉目录>\.venv\Scripts\python -m pip install -r requirements-mcp.txt
-```
+让支持 MCP 的 AI（Claude Code、Codex、WorkBuddy、Cursor……）经小茉找到你：长任务办完发微信告诉你、出了错要你拿主意就打电话。
+不用另装东西（协议是小茉自己用标准库写的，启动只要一两秒）。
 
 在 AI 客户端里登记（`<小茉目录>` 换成你的路径；通讯枢纽要开着）：
 
@@ -148,6 +145,16 @@ python -m xiaomo.hub.client dispatch --to Claude --task "把下载文件夹里�
   args = ["-m", "xiaomo.mcp_server"]
   env = { PYTHONPATH = '<小茉目录>' }
   ```
+- **WorkBuddy**：「专家·技能·连接器」→ 右上角管理 → 添加 MCP，在打开的配置文件（`~/.workbuddy/mcp.json`）的 `mcpServers` 里加：
+  ```json
+  "xiaomo": {
+    "type": "stdio",
+    "command": "<小茉目录>\\.venv\\Scripts\\python.exe",
+    "args": ["-m", "xiaomo.mcp_server"],
+    "env": { "PYTHONPATH": "<小茉目录>" }
+  }
+  ```
+  保存后列表里出现 `xiaomo 6/6 个工具已启用` 就是通了。（直接用别的编辑器改这个文件，WorkBuddy 不会马上重读，要在它自己的编辑器里保存一次。）
 - **其他客户端**：命令 `python -m xiaomo.mcp_server`（stdio），环境变量 `PYTHONPATH=<小茉目录>`。
 
 工具：`send_text`（发文字）、`send_file`（发图片／文件）、`send_voice`（发语音条）、`call_owner`（打电话让小茉讲给你听）、`status`（小茉忙不忙）、`recent_messages`（读你和小茉最近的对话，**默认不许**，要在 `config.toml` 的 `[mcp]` 里写 `allow_read = true`）。
