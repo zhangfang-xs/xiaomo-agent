@@ -183,6 +183,7 @@ class RealProcessTests(unittest.TestCase):
         finally:
             p.stdin.close()
             p.wait(timeout=30)
+            p.stdout.close()
         self.assertEqual(reply["result"]["serverInfo"]["name"], "xiaomo")
         self.assertLess(time.time() - t, 10, "握手太慢")
         self.assertEqual(p.returncode, 0)
